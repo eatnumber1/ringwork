@@ -33,6 +33,10 @@ have: `co_await co::syscalls::pread(fd, buffer, size, offset)`.
 `ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
 running kernel cannot do goes to another `Io`.
 
+`ringwork/pool.h` has that one: `ThreadPool`, threads of our own, each with its
+own umask, and `PoolIo`, through which one thread uses them. A call runs on a
+thread of the pool, and its coroutine goes on where it was.
+
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results that
 the test says, and `Choices`, which goes through every such order.

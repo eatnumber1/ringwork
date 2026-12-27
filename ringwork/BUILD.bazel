@@ -2,6 +2,12 @@
 # Coroutines whose operations finish on a ring, or wherever an Io sends them.
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# The proofs copy it with a mistake planted.
+exports_files(
+    ["pool_lists.cc"],
+    visibility = ["//ringwork/proof:__pkg__"],
+)
+
 cc_library(
     name = "io",
     srcs = ["io.cc"],
@@ -127,3 +133,92 @@ cc_test(
     ],
 )
 
+# The lists of the thread pool, without its locks: what a proof can follow.
+cc_library(
+    name = "pool_lists",
+    srcs = ["pool_lists.cc"],
+    hdrs = ["pool_lists.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":io",
+        "@absl//absl/base:nullability",
+    ],
+)
+
+cc_library(
+    name = "pool",
+    srcs = ["pool.cc"],
+    hdrs = ["pool.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":io",
+        ":pool_lists",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:any_invocable",
+        "@absl//absl/memory",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock:thread",
+    ],
+)
+
+cc_test(
+    name = "pool_test",
+    size = "small",
+    srcs = ["pool_test.cc"],
+    deps = [
+        ":co",
+        ":pool",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock:thread",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Apart, because it needs io_uring, which BuildBuddy's executors lack.
+cc_test(
+    name = "pool_ring_test",
+    size = "small",
+    srcs = ["pool_ring_test.cc"],
+    tags = ["no-remote-exec"],
+    deps = [
+        ":co",
+        ":pool",
+        ":ring",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@liburing",
+    ],
+)
+
+# Apart, because it replaces unshare(2) for the whole program.
+cc_test(
+    name = "pool_unshare_test",
+    size = "small",
+    srcs = ["pool_unshare_test.cc"],
+    linkopts = ["-Wl,--wrap=_ZN7bedrock8syscalls7unshareEi"],
+    deps = [
+        ":pool",
+        "@absl//absl/status",
+        "@bedrock//bedrock:status",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
