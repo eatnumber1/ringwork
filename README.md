@@ -59,6 +59,22 @@ undefined-behaviour sanitizers. With `--config=remote` it is done on BuildBuddy,
 in your `~/.bazelrc` ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on
 your machine.
 
+## Submitting a change
+
+Changes reach `main` through [Mergify](https://docs.mergify.com/merge-queue/)'s
+merge queue (`.mergify.yml`). When a pull request is reviewed and its check
+`test` passes, put the label `submit` on it. The queue tests it on top of
+`main` and of the pull requests ahead of it, and submits its commits by a rebase:
+each keeps its message, but its id changes. So it holds only its own commits,
+each fit for `main`.
+
+- A push takes the label off (`.github/workflows/submit-label.yml`). Set it again
+  once the new commits are reviewed and that run has ended. If the run failed, run
+  it again first: until it passes, the queue doesn't take the pull request.
+- The queue takes no pull request from a fork, because its tests could read the
+  repository's BuildBuddy key. Push its commits to a branch here, once you have
+  read them.
+
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE). A commercial use needs a licence of its

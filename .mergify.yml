@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Mergify's merge queue, as in dircachefs (README.md, "Submitting a change"). A
+# pull request enters it when somebody with write access puts the label `submit`
+# on it, or comments `@mergifyio queue`, and is submitted once the check of
+# .github/workflows/ci.yml passed on what main will hold. Mergify reads this file
+# from main, so a pull request can't change the rules it is submitted by.
+#
+# Pull requests that wait together are tested together, in a batch. If a batch
+# fails, Mergify splits it to find the pull request at fault.
+merge_queue:
+  max_parallel_checks: 2
+  status_comments: outcomes
+
+merge_protections_settings:
+  # A pull request that meets these enters the queue once queue_conditions hold.
+  # This works only while Merge Protections is on in Mergify's dashboard. Never
+  # leave the label out: that would submit each pull request whose check
+  # passes, whether or not anybody reviewed it.
+  auto_merge_conditions:
+    - label = submit
+    # After a push, submit-label.yml takes the label off. The queue waits until
+    # it has, and also if it failed (or was cancelled or timed out), since the
+    # label is then still on.
+    - -check-pending = take-off
+    - -check-failure = take-off
+
+queue_rules:
+  - name: default
+    # Each commit of the pull request is submitted as a commit of its own, in
+    # one line.
+    merge_method: rebase
+    # The most pull requests of a batch. It starts with fewer if no more come
+    # within 30 seconds of the first (batch_max_wait_time's default).
+    batch_size: 4
+    # No fork: the queue tests a pull request on a branch of this repository,
+    # where the fork's code could read the secret BUILDBUDDY_API_KEY.
+    queue_conditions:
+      - base = main
+      - -draft
+      - -from-fork
+      - check-success = test
+    # What has to pass where the queue tested the pull request, before it is
+    # submitted. It equals queue_conditions: two different lists are a two-step
+    # CI, which Mergify's Open Source plan does not have.
+    merge_conditions:
+      - base = main
+      - -draft
+      - -from-fork
+      - check-success = test
