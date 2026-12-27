@@ -226,3 +226,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# In the ThreadSanitizer build alone (--config=tsan).
+cc_test(
+    name = "tsan_runtime_test",
+    size = "small",
+    srcs = ["tsan_runtime_test.cc"],
+    target_compatible_with = select({
+        "@bedrock//tools/build_settings:tsan_build": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
