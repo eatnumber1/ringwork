@@ -4,9 +4,12 @@
 
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "absl/base/nullability.h"
+#include "absl/functional/any_invocable.h"
+#include "ringwork/inbox.h"
 #include "ringwork/io.h"
 
 namespace co {
@@ -15,8 +18,13 @@ namespace co {
 // the result that the test says.
 class FakeIo final : public Io {
  public:
+  FakeIo() : FakeIo([] {}) {}
+  // `wake` is the inbox's.
+  explicit FakeIo(absl::AnyInvocable<void()> wake) : inbox_(std::move(wake)) {}
+
   std::optional<int> Submit(Operation &operation) override;
   void Cancel(Operation &operation) override;
+  Inbox &inbox() override { return inbox_; }
 
   // From here on an operation is called and finished as it is submitted.
   void FinishAtOnce() { at_once_ = true; }
@@ -38,6 +46,7 @@ class FakeIo final : public Io {
   };
   Operation &Take(size_t index);
 
+  Inbox inbox_;
   std::vector<Entry> in_flight_;
   bool at_once_ = false;
 };

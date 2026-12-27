@@ -18,8 +18,8 @@
 
 namespace co {
 
+class Inbox;
 class Io;
-class PoolIo;
 class Scope;
 
 // An entry of a ring that has 128-byte ones (IORING_SETUP_SQE128), as Ring's
@@ -82,15 +82,16 @@ class Operation {
 
   int result() const { return result_; }
 
-  // What a thread pool keeps of an operation that it has in flight, so that it
-  // allocates nothing. Nobody else touches it (ringwork/pool_lists.h).
+  // What a thread pool, or an Event, keeps of an operation that it has in
+  // flight, so that it allocates nothing. Nobody else touches it
+  // (ringwork/pool_lists.h).
   struct InPool {
     // The others of the list that it is in.
     Operation *absl_nullable previous = nullptr;
     Operation *absl_nullable next = nullptr;
-    // Whose it is.
-    PoolIo *absl_nullable io = nullptr;
-    // Whether it waits for a thread.
+    // Where its answer goes.
+    Inbox *absl_nullable inbox = nullptr;
+    // Whether it waits for a thread, or for the event.
     bool waits = false;
     // What Finish is to be given, once there is an answer.
     int result = 0;
@@ -129,6 +130,9 @@ class Io {
   // Asks for an early end of `operation`, which is in flight. It finishes all
   // the same, cancelled or not, and not before this returns.
   virtual void Cancel(Operation &operation) = 0;
+
+  // Where another thread leaves an answer for the coroutines of this one.
+  virtual Inbox &inbox() = 0;
 };
 
 // What one cancellation reaches: a request, or a part of one. It is on the
@@ -150,6 +154,7 @@ class Scope {
   // started here later. It runs no coroutine.
   void Cancel();
   bool cancelled() const { return cancelled_; }
+  Io &io() const { return io_; }
 
   // Starts `operation` for `waiter`, which is suspended. False when it has
   // finished already: `waiter` is then not resumed.

@@ -12,9 +12,12 @@
 #include "bedrock/fd.h"
 #include "bedrock/syscalls.h"
 #include "bedrock/testonly/assert_ok_and_assign.h"
+#include "bedrock/thread.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
+#include "ringwork/event.h"
+#include "ringwork/inbox.h"
 #include "ringwork/io.h"
 #include "ringwork/pool.h"
 #include "ringwork/ring.h"
@@ -25,6 +28,7 @@ namespace {
 using ::absl_testing::IsOk;
 using ::testing::Eq;
 using ::testing::Ne;
+using ::testing::Optional;
 
 struct Ran {
   absl::Status on_ring = absl::UnknownError("not run");
@@ -57,12 +61,13 @@ TEST(PoolRingTest, ARingWaitsForItselfAndForThePool) {
                        ThreadPool::Create({.name = "pool", .threads = 1}));
   ASSERT_OK_AND_ASSIGN(bedrock::FileDescriptor answered,
                        bedrock::syscalls::eventfd(0));
-  PoolIo blocking(*pool, [&] {
+  Inbox inbox([&] {
     EXPECT_THAT(bedrock::syscalls::eventfd_write(answered, 1), IsOk());
   });
+  PoolIo blocking(*pool, inbox);
   ASSERT_OK_AND_ASSIGN(
       std::unique_ptr<Ring> ring,
-      Ring::Create(8, blocking, answered, [&] { blocking.FinishAnswered(); }));
+      Ring::Create(8, blocking, answered, [&] { inbox.FinishAnswered(); }));
   // More than once: each wake needs a new watch of the eventfd.
   for (int i = 0; i < 3; ++i) {
     Ran ran;
@@ -76,6 +81,31 @@ TEST(PoolRingTest, ARingWaitsForItselfAndForThePool) {
     EXPECT_THAT(ran.caller, Ne(bedrock::syscalls::gettid()));
     EXPECT_THAT(ran.ended, Eq(bedrock::syscalls::gettid()));
   }
+}
+
+Co<absl::Status> WaitFor(Event &event) { co_return co_await event.Wait(); }
+
+TEST(PoolRingTest, ARingWaitsForAnEventOfAnotherThread) {
+  ASSERT_OK_AND_ASSIGN(std::unique_ptr<ThreadPool> pool,
+                       ThreadPool::Create({.name = "pool", .threads = 1}));
+  ASSERT_OK_AND_ASSIGN(bedrock::FileDescriptor answered,
+                       bedrock::syscalls::eventfd(0));
+  Inbox inbox([&] {
+    EXPECT_THAT(bedrock::syscalls::eventfd_write(answered, 1), IsOk());
+  });
+  PoolIo blocking(*pool, inbox);
+  ASSERT_OK_AND_ASSIGN(
+      std::unique_ptr<Ring> ring,
+      Ring::Create(8, blocking, answered, [&] { inbox.FinishAnswered(); }));
+  Event event;
+  Request<absl::Status> request(*ring, WaitFor(event));
+  request.Start();
+  EXPECT_FALSE(request.result().has_value());
+  ASSERT_OK_AND_ASSIGN(
+      bedrock::Thread setter,
+      bedrock::Thread::Start({.name = "setter"}, [&] { event.Set(); }));
+  while (!request.result().has_value()) ASSERT_THAT(ring->RunOnce(), IsOk());
+  EXPECT_THAT(request.result(), Optional(IsOk()));
 }
 
 }  // namespace

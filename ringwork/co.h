@@ -342,12 +342,16 @@ class OperationAwaiter {
   bool submitted_ = false;
 };
 
+template <typename T>
 struct ValueAwaiter {
-  bool value;
+  T value;
   bool await_ready() const { return true; }
   void await_suspend(std::coroutine_handle<>) const {}
-  bool await_resume() const { return value; }
+  T await_resume() const { return value; }
 };
+
+// `co_await RequestInbox()`: the inbox of the thread that the request is on.
+struct RequestInbox {};
 
 template <typename T>
 class ShieldedAwaiter;
@@ -396,8 +400,11 @@ struct PromiseBase {
     return OperationAwaiter(operation.name(), operation.prepare(),
                             operation.call(), *scope);
   }
-  ValueAwaiter await_transform(IsCancelled) const {
+  ValueAwaiter<bool> await_transform(IsCancelled) const {
     return {.value = scope->cancelled()};
+  }
+  ValueAwaiter<Inbox &> await_transform(RequestInbox) const {
+    return {.value = scope->io().inbox()};
   }
 };
 

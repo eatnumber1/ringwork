@@ -11,7 +11,6 @@
 
 #include "absl/base/nullability.h"
 #include "absl/base/thread_annotations.h"
-#include "absl/functional/any_invocable.h"
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
 #include "absl/status/status_macros.h"
@@ -21,6 +20,7 @@
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "bedrock/thread.h"
+#include "ringwork/inbox.h"
 #include "ringwork/io.h"
 #include "ringwork/pool_lists.h"
 
@@ -98,8 +98,8 @@ bool ThreadPool::Withdraw(Operation &operation) {
 void ThreadPool::Run() {
   while (Operation *operation = Next()) {
     // Read now: once it is answered the operation may go.
-    PoolIo &io = *operation->in_pool.io;
-    io.Answer(*operation, operation->Call());
+    Inbox &inbox = *operation->in_pool.inbox;
+    inbox.Answer(*operation, operation->Call());
   }
 }
 
@@ -109,11 +109,8 @@ Operation *absl_nullable ThreadPool::Next() {
   return waiting_.Take();
 }
 
-PoolIo::PoolIo(ThreadPool &pool, absl::AnyInvocable<void()> wake)
-    : pool_(pool), wake_(std::move(wake)) {}
-
 std::optional<int> PoolIo::Submit(Operation &operation) {
-  operation.in_pool.io = this;
+  operation.in_pool.inbox = &inbox_;
   bedrock::BlockOnPurpose("a lock that is held only to link an operation",
                           [&] { pool_.Add(operation); });
   return std::nullopt;
@@ -123,25 +120,8 @@ void PoolIo::Cancel(Operation &operation) {
   bedrock::BlockOnPurpose(
       "locks that are held only to link an operation, and to wake a thread",
       [&] {
-        if (pool_.Withdraw(operation)) Answer(operation, -ECANCELED);
+        if (pool_.Withdraw(operation)) inbox_.Answer(operation, -ECANCELED);
       });
-}
-
-void PoolIo::Answer(Operation &operation, int result) {
-  absl::MutexLock lock(mutex_);
-  if (answered_.Add(operation, result)) wake_();
-}
-
-OperationList PoolIo::TakeAnswered() {
-  absl::MutexLock lock(mutex_);
-  return answered_.TakeAll();
-}
-
-void PoolIo::FinishAnswered() {
-  OperationList answered = TakeAnswered();
-  while (Operation *operation = answered.Take()) {
-    operation->Finish(operation->in_pool.result);
-  }
 }
 
 }  // namespace co
