@@ -15,11 +15,63 @@ exports_files(
 )
 
 cc_library(
+    name = "run_coroutine",
+    srcs = ["run_coroutine.cc"],
+    hdrs = ["run_coroutine.h"],
+    visibility = ["//visibility:public"],
+    deps = ["@bedrock//bedrock:blocking"],
+)
+
+# --config=rtsan adds it to every binary, as its malloc.
+cc_library(
+    name = "rtsan_setup",
+    srcs = ["rtsan_setup.cc"],
+    linkopts = [
+        "-Wl,--wrap=__cxa_guard_acquire",
+        "-Wl,--wrap=__cxa_guard_release",
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+        "-Wl,--wrap=aligned_alloc",
+        "-Wl,--wrap=posix_memalign",
+        "-Wl,--wrap=free",
+    ],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@absl//absl/base:nullability",
+        "@bedrock//bedrock:blocking",
+    ],
+    alwayslink = True,
+)
+
+cc_test(
+    name = "run_coroutine_test",
+    size = "small",
+    srcs = ["run_coroutine_test.cc"],
+    env = {"GLIBC_TUNABLES": "glibc.malloc.arena_max=1"},
+    deps = [
+        ":co",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:syscalls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "io",
     srcs = ["io.cc"],
     hdrs = ["io.h"],
     visibility = ["//visibility:public"],
     deps = [
+        ":run_coroutine",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
         "@bedrock//bedrock:span_of",
@@ -33,6 +85,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":io",
+        ":run_coroutine",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
@@ -174,6 +227,7 @@ cc_library(
         "@absl//absl/status",
         "@absl//absl/status:statusor",
         "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@bedrock//bedrock:thread",

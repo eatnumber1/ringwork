@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// What every binary of a --config=rtsan build has with it: the calls that a
+// coroutine may make though RealtimeSanitizer lists them.
+#if __has_feature(realtime_sanitizer)
+
+#include <sys/syscall.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+
+#include "absl/base/nullability.h"
+#include "bedrock/blocking.h"
+
+namespace {
+
+using ::bedrock::BlockOnPurpose;
+
+// libc's own uses of its heap, which the wrappers below don't see.
+// No name ends in $: to match one, the sanitizer writes into the pattern, and
+// another thread that matches meanwhile finds nothing.
+constexpr std::string_view kAllowed =
+    "function-name-matches:^malloc\n"
+    "function-name-matches:^calloc\n"
+    "function-name-matches:^realloc\n"
+    "function-name-matches:^aligned_alloc\n"
+    "function-name-matches:^posix_memalign\n"
+    "function-name-matches:^free\n";
+
+// RTSan asks for its options before libc's calls work, so these are bare.
+int64_t Syscall(int64_t number, int64_t first, int64_t second, int64_t third) {
+  int64_t result = number;
+  __asm__ volatile("syscall"
+                   : "+a"(result)
+                   : "D"(first), "S"(second), "d"(third)
+                   : "rcx", "r11", "memory");
+  return result;
+}
+
+}  // namespace
+
+// RTSan reads its suppressions from a file, so this gives it one that every
+// binary has with it.
+#pragma clang diagnostic push
+// The names are RTSan's and the linker's.
+#pragma clang diagnostic ignored "-Wreserved-identifier"
+extern "C" const char *absl_nonnull __rtsan_default_options();
+extern "C" const char *absl_nonnull __rtsan_default_options() {
+  // The number is high enough to be free, and below the usual limit.
+  constexpr int kFile = 1000;
+  static constexpr std::string_view kName = "rtsan_suppressions";
+  int64_t made =
+      Syscall(SYS_memfd_create, reinterpret_cast<intptr_t>(kName.data()), 0, 0);
+  Syscall(SYS_write, made, reinterpret_cast<intptr_t>(kAllowed.data()),
+          static_cast<int64_t>(kAllowed.size()));
+  Syscall(SYS_dup2, made, kFile, 0);
+  Syscall(SYS_close, made, 0, 0);
+  return "suppressions=/proc/self/fd/1000";
+}
+
+// The guard of a function's static, at its first use. It waits only for a
+// thread that is making the same static. What the static's own code calls is
+// still seen. A suppression by call stack would do, but asks llvm-symbolizer
+// about each call, and those waits look like the coroutine's.
+extern "C" int __real___cxa_guard_acquire(uint64_t *absl_nonnull guard);
+extern "C" int __wrap___cxa_guard_acquire(uint64_t *absl_nonnull guard);
+extern "C" int __wrap___cxa_guard_acquire(uint64_t *absl_nonnull guard) {
+  return BlockOnPurpose("another thread makes the static",
+                        [&] { return __real___cxa_guard_acquire(guard); });
+}
+extern "C" void __real___cxa_guard_release(uint64_t *absl_nonnull guard);
+extern "C" void __wrap___cxa_guard_release(uint64_t *absl_nonnull guard);
+extern "C" void __wrap___cxa_guard_release(uint64_t *absl_nonnull guard) {
+  BlockOnPurpose("it wakes those that wait for the static",
+                 [&] { __real___cxa_guard_release(guard); });
+}
+
+// Memory is allowed: a coroutine's frame is on the heap, and malloc waits for
+// nothing but another thread's short work.
+extern "C" void *absl_nullable __real_malloc(size_t size);
+extern "C" void *absl_nullable __wrap_malloc(size_t size);
+extern "C" void *absl_nullable __wrap_malloc(size_t size) {
+  return BlockOnPurpose("malloc's lock", [&] { return __real_malloc(size); });
+}
+extern "C" void *absl_nullable __real_calloc(size_t count, size_t size);
+extern "C" void *absl_nullable __wrap_calloc(size_t count, size_t size);
+extern "C" void *absl_nullable __wrap_calloc(size_t count, size_t size) {
+  return BlockOnPurpose("malloc's lock",
+                        [&] { return __real_calloc(count, size); });
+}
+extern "C" void *absl_nullable __real_realloc(void *absl_nullable block,
+                                              size_t size);
+extern "C" void *absl_nullable __wrap_realloc(void *absl_nullable block,
+                                              size_t size);
+extern "C" void *absl_nullable __wrap_realloc(void *absl_nullable block,
+                                              size_t size) {
+  return BlockOnPurpose("malloc's lock",
+                        [&] { return __real_realloc(block, size); });
+}
+extern "C" void *absl_nullable __real_aligned_alloc(size_t alignment,
+                                                    size_t size);
+extern "C" void *absl_nullable __wrap_aligned_alloc(size_t alignment,
+                                                    size_t size);
+extern "C" void *absl_nullable __wrap_aligned_alloc(size_t alignment,
+                                                    size_t size) {
+  return BlockOnPurpose("malloc's lock",
+                        [&] { return __real_aligned_alloc(alignment, size); });
+}
+extern "C" int __real_posix_memalign(void *absl_nullable *absl_nonnull block,
+                                     size_t alignment, size_t size);
+extern "C" int __wrap_posix_memalign(void *absl_nullable *absl_nonnull block,
+                                     size_t alignment, size_t size);
+extern "C" int __wrap_posix_memalign(void *absl_nullable *absl_nonnull block,
+                                     size_t alignment, size_t size) {
+  return BlockOnPurpose("malloc's lock", [&] {
+    return __real_posix_memalign(block, alignment, size);
+  });
+}
+extern "C" void __real_free(void *absl_nullable block);
+extern "C" void __wrap_free(void *absl_nullable block);
+extern "C" void __wrap_free(void *absl_nullable block) {
+  BlockOnPurpose("malloc's lock", [&] { __real_free(block); });
+}
+#pragma clang diagnostic pop
+
+#endif  // __has_feature(realtime_sanitizer)
