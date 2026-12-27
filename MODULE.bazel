@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+module(name = "ringwork", version = "0.1.0")
+
+bazel_dep(name = "abseil-cpp", version = "20260817.0", repo_name = "absl")
+bazel_dep(name = "bedrock")
+bazel_dep(name = "googletest", version = "1.18.0.bcr.1")
+bazel_dep(name = "rules_cc", version = "0.2.25")
+
+# https://github.com/eatnumber1/bedrock. A project that depends on this one has
+# to write this override too: Bazel reads only the root module's.
+git_override(
+    module_name = "bedrock",
+    commit = "7394fb1d42cdbb7626c5c6d0e1dff7008f96440e",
+    remote = "https://github.com/eatnumber1/bedrock.git",
+)
+
+# The compiler. Without these lines Bazel takes the machine's, without a word.
+llvm = use_extension("@bedrock//third_party/llvm:toolchain.bzl", "toolchain")
+use_repo(llvm, "llvm_toolchain")
+
+register_toolchains("@llvm_toolchain//:all")

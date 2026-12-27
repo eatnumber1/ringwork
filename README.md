@@ -1,3 +1,52 @@
 # ringwork
 
-A C++ coroutine library over io_uring.
+A C++ coroutine library for programs that wait for the kernel. Code reads as if
+each call blocked, and a thread serves many such pieces of code at once. The
+operations are to go over io_uring; the ring itself is not here yet.
+
+```cpp
+Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
+  int total = 0;
+  Generator<Entry> entries = List(dir);
+  while (const Entry *entry = co_await entries.Next()) ++total;
+  if (!entries.status().ok()) co_return entries.status();
+  co_return total;
+}
+```
+
+| In `ringwork/co.h` | What it is |
+| --- | --- |
+| `Co<T>` | What a coroutine returns. It is awaited in the expression that calls it, so what is passed to it by reference is still there |
+| `Generator<T>` | A coroutine that gives one value after another, each when it is asked for |
+| `WhenAll` | Runs tasks side by side. An error of one cancels the others, and it waits for all |
+| `Shielded` | Runs a task to its end though the request is cancelled |
+| `IsCancelled` | Whether the request is cancelled. An operation of a cancelled request gives `ECANCELED` without being asked |
+| `Blocking` | Waits for a call that may block |
+| `Request<T>` | Runs a coroutine for code that is not one |
+
+`ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
+(`ringwork/testonly`), which finishes them in the order and with the results that
+the test says, and `Choices`, which goes through every such order.
+
+A cancellation asks for an early end and never drops anything: the kernel may
+still write to a buffer, so each operation is waited for.
+
+## Using it
+
+Like [fusewire](https://github.com/eatnumber1/fusewire#using-it): name a commit
+of this repository and one of [bedrock](https://github.com/eatnumber1/bedrock)
+in `MODULE.bazel`, and copy the lines about the toolchain from the
+[MODULE.bazel](MODULE.bazel) here. It needs Clang: with GCC a loop of `co_await`
+deepens the stack where nothing is optimized.
+
+## Building
+
+`bazel test //...`, and with `--config=sanitize` for the address and
+undefined-behaviour sanitizers. With `--config=remote` it is done on BuildBuddy, whose key is
+in your `~/.bazelrc` ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on
+your machine.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE). A commercial use needs a licence of its
+own; the file says whom to ask.

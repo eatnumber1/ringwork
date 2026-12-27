@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+BasedOnStyle: Google
+DerivePointerAlignment: false
+PointerAlignment: Right
+# A `Pinned: Suite.Case` stays on its one line, however long: repo_shape and
+# //tools:kernel_pins_test read the name from it.
+CommentPragmas: '^ (IWYU pragma:|Pinned: )'
