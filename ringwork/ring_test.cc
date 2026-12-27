@@ -28,7 +28,7 @@
 #include "ringwork/io.h"
 #include "ringwork/testonly/fake_io.h"
 
-namespace ringwork {
+namespace co {
 namespace {
 
 using ::absl_testing::IsOk;
@@ -222,4 +222,4 @@ TEST(RingCreateTest, GivesTheErrnoForARingWithoutRoom) {
 }
 
 }  // namespace
-}  // namespace ringwork
+}  // namespace co

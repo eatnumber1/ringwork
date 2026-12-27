@@ -16,7 +16,7 @@
 #include "bedrock/syscalls.h"
 #include "ringwork/io.h"
 
-namespace ringwork {
+namespace co {
 
 // One ring, for the thread that made it: only that thread may use it.
 //
@@ -71,6 +71,6 @@ class Ring : public Io {
   std::deque<RingEntry> waiting_;
 };
 
-}  // namespace ringwork
+}  // namespace co
 
 #endif  // RINGWORK_RING_H_

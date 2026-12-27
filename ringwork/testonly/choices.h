@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace ringwork {
+namespace co {
 
 // Runs a test once for every way that its choices can go:
 //
@@ -32,6 +32,6 @@ class Choices {
   size_t made_ = 0;
 };
 
-}  // namespace ringwork
+}  // namespace co
 
 #endif  // RINGWORK_TESTONLY_CHOICES_H_

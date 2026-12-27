@@ -30,7 +30,7 @@
 #include "bedrock/status.h"
 #include "ringwork/io.h"
 
-namespace ringwork {
+namespace co {
 
 namespace internal {
 struct PromiseBase;
@@ -538,6 +538,6 @@ class Request {
   typename internal::Unawaited<T>::Handle handle_;
 };
 
-}  // namespace ringwork
+}  // namespace co
 
 #endif  // RINGWORK_CO_H_

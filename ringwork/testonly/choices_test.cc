@@ -7,7 +7,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
-namespace ringwork {
+namespace co {
 namespace {
 
 using ::testing::ElementsAre;
@@ -26,4 +26,4 @@ TEST(ChoicesTest, GoesEveryWayOnce) {
 }
 
 }  // namespace
-}  // namespace ringwork
+}  // namespace co

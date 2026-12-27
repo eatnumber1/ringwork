@@ -14,6 +14,8 @@ Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
 }
 ```
 
+Everything is in the namespace `co`.
+
 | In `ringwork/co.h` | What it is |
 | --- | --- |
 | `Co<T>` | What a coroutine returns. It is awaited in the expression that calls it, so what is passed to it by reference is still there |
@@ -26,7 +28,7 @@ Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
 | `Request<T>` | Runs a coroutine for code that is not one |
 
 `ringwork/syscalls.h` has the system calls, with the names and arguments they
-have: `co_await co::pread(fd, buffer, size, offset)`.
+have: `co_await co::syscalls::pread(fd, buffer, size, offset)`.
 
 `ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
 running kernel cannot do goes to another `Io`.

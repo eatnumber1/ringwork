@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// System calls to co_await: `co_await co::pread(fd, buffer, size, offset)`.
+// System calls to co_await: `co_await co::syscalls::pread(fd, buffer, size,
+// offset)`.
 //
 // Each has the name, the arguments and the result of its namesake in
 // bedrock/syscalls.h. It goes on the ring where io_uring has the operation, and
@@ -23,7 +24,7 @@
 #include "bedrock/fd.h"
 #include "ringwork/co.h"
 
-namespace ringwork::co {
+namespace co::syscalls {
 
 Co<absl::StatusOr<size_t>> read(const bedrock::FileDescriptor &fd, void *buf,
                                 size_t count);
@@ -56,6 +57,6 @@ Co<absl::Status> renameat2(bedrock::DirFd olddirfd, std::string_view oldpath,
 Co<absl::Status> unlinkat(bedrock::DirFd dirfd, std::string_view path,
                           int flags);
 
-}  // namespace ringwork::co
+}  // namespace co::syscalls
 
 #endif  // RINGWORK_SYSCALLS_H_

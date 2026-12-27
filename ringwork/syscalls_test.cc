@@ -26,7 +26,7 @@
 #include "ringwork/ring.h"
 #include "ringwork/testonly/fake_io.h"
 
-namespace ringwork {
+namespace co {
 namespace {
 
 using ::absl_testing::IsOk;
@@ -106,24 +106,25 @@ int ErrnoOf(const absl::Status &status) {
 
 TEST_P(SyscallsTest, ReadMovesTheOffsetAndPreadDoesNot) {
   std::array<char, 3> text = {};
-  EXPECT_THAT(Run(co::pread(file_, text.data(), 3, 2)), IsOkAndHolds(Eq(3u)));
+  EXPECT_THAT(Run(syscalls::pread(file_, text.data(), 3, 2)),
+              IsOkAndHolds(Eq(3u)));
   EXPECT_THAT(std::string_view(text.data(), 3), Eq("llo"));
-  EXPECT_THAT(Run(co::read(file_, text.data(), 3)), IsOkAndHolds(Eq(3u)));
+  EXPECT_THAT(Run(syscalls::read(file_, text.data(), 3)), IsOkAndHolds(Eq(3u)));
   EXPECT_THAT(std::string_view(text.data(), 3), Eq("hel"));
-  EXPECT_THAT(Run(co::read(file_, text.data(), 3)), IsOkAndHolds(Eq(2u)));
+  EXPECT_THAT(Run(syscalls::read(file_, text.data(), 3)), IsOkAndHolds(Eq(2u)));
 }
 
 TEST_P(SyscallsTest, PwriteWritesAndTheSyncsSucceed) {
-  EXPECT_THAT(Run(co::pwrite(file_, "J", 1, 0)), IsOkAndHolds(Eq(1u)));
+  EXPECT_THAT(Run(syscalls::pwrite(file_, "J", 1, 0)), IsOkAndHolds(Eq(1u)));
   std::array<char, 5> text = {};
   EXPECT_THAT(sys::pread(file_, text.data(), 5, 0), IsOkAndHolds(Eq(5u)));
   EXPECT_THAT(std::string_view(text.data(), 5), Eq("Jello"));
-  EXPECT_THAT(Run(co::fsync(file_)), IsOk());
-  EXPECT_THAT(Run(co::fdatasync(file_)), IsOk());
+  EXPECT_THAT(Run(syscalls::fsync(file_)), IsOk());
+  EXPECT_THAT(Run(syscalls::fdatasync(file_)), IsOk());
 }
 
 TEST_P(SyscallsTest, OpenatGivesADescriptorThatExecCloses) {
-  const auto opened = Run(co::openat(dir_, "file", O_RDONLY));
+  const auto opened = Run(syscalls::openat(dir_, "file", O_RDONLY));
   ASSERT_THAT(opened, IsOk());
   EXPECT_THAT(sys::fcntl<F_GETFD>(*opened), IsOkAndHolds(Eq(FD_CLOEXEC)));
   char byte = 0;
@@ -132,10 +133,10 @@ TEST_P(SyscallsTest, OpenatGivesADescriptorThatExecCloses) {
 }
 
 TEST_P(SyscallsTest, StatxFindsTheSizeByNameAndByDescriptor) {
-  const auto named = Run(co::statx(dir_, "file", 0, STATX_SIZE));
+  const auto named = Run(syscalls::statx(dir_, "file", 0, STATX_SIZE));
   ASSERT_THAT(named, IsOk());
   EXPECT_THAT(named->stx_size, Eq(5u));
-  const auto open = Run(co::statx(file_, "", AT_EMPTY_PATH, STATX_SIZE));
+  const auto open = Run(syscalls::statx(file_, "", AT_EMPTY_PATH, STATX_SIZE));
   ASSERT_THAT(open, IsOk());
   EXPECT_THAT(open->stx_size, Eq(5u));
 }
@@ -143,7 +144,7 @@ TEST_P(SyscallsTest, StatxFindsTheSizeByNameAndByDescriptor) {
 TEST_P(SyscallsTest, Getdents64ListsAndNeverUsesTheRing) {
   alignas(8) std::array<char, 1024> entries = {};
   const auto listed =
-      Run(co::getdents64(dir_, entries.data(), entries.size()), false);
+      Run(syscalls::getdents64(dir_, entries.data(), entries.size()), false);
   ASSERT_THAT(listed, IsOkAndHolds(Gt(0)));
   EXPECT_THAT(std::string(entries.data(), static_cast<size_t>(*listed)),
               HasSubstr("file"));
@@ -153,15 +154,16 @@ TEST_P(SyscallsTest, NamesAreLinkedRenamedAndRemoved) {
   const auto is_there = [&](std::string_view name) {
     return sys::fstatat(dir_, name, AT_SYMLINK_NOFOLLOW).ok();
   };
-  EXPECT_THAT(Run(co::linkat(dir_, "file", dir_, "link", 0)), IsOk());
+  EXPECT_THAT(Run(syscalls::linkat(dir_, "file", dir_, "link", 0)), IsOk());
   EXPECT_TRUE(is_there("link"));
-  EXPECT_THAT(Run(co::renameat2(dir_, "link", dir_, "moved", RENAME_NOREPLACE)),
-              IsOk());
+  EXPECT_THAT(
+      Run(syscalls::renameat2(dir_, "link", dir_, "moved", RENAME_NOREPLACE)),
+      IsOk());
   EXPECT_FALSE(is_there("link"));
   EXPECT_TRUE(is_there("moved"));
-  EXPECT_THAT(Run(co::unlinkat(dir_, "moved", 0)), IsOk());
+  EXPECT_THAT(Run(syscalls::unlinkat(dir_, "moved", 0)), IsOk());
   EXPECT_FALSE(is_there("moved"));
-  EXPECT_THAT(Run(co::symlinkat("to", dir_, "symlink")), IsOk());
+  EXPECT_THAT(Run(syscalls::symlinkat("to", dir_, "symlink")), IsOk());
   std::array<char, 8> text = {};
   EXPECT_THAT(sys::readlinkat(dir_, "symlink", text.data(), text.size()),
               IsOkAndHolds(Eq(2u)));
@@ -169,43 +171,52 @@ TEST_P(SyscallsTest, NamesAreLinkedRenamedAndRemoved) {
 }
 
 TEST_P(SyscallsTest, FlagsReachTheKernel) {
-  EXPECT_THAT(ErrnoOf(Run(co::renameat2(dir_, "file", dir_, "file2", ~0u))),
-              Eq(EINVAL));
-  EXPECT_THAT(ErrnoOf(Run(co::unlinkat(dir_, "file", AT_REMOVEDIR))),
+  EXPECT_THAT(
+      ErrnoOf(Run(syscalls::renameat2(dir_, "file", dir_, "file2", ~0u))),
+      Eq(EINVAL));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::unlinkat(dir_, "file", AT_REMOVEDIR))),
               Eq(ENOTDIR));
   EXPECT_THAT(
-      ErrnoOf(Run(co::openat(dir_, "file", O_RDONLY | O_DIRECTORY)).status()),
+      ErrnoOf(
+          Run(syscalls::openat(dir_, "file", O_RDONLY | O_DIRECTORY)).status()),
       Eq(ENOTDIR));
 }
 
 TEST_P(SyscallsTest, EachGivesTheErrno) {
   const FileDescriptor closed;
   char byte = 0;
-  EXPECT_THAT(ErrnoOf(Run(co::read(closed, &byte, 1)).status()), Eq(EBADF));
-  EXPECT_THAT(ErrnoOf(Run(co::pread(closed, &byte, 1, 0)).status()), Eq(EBADF));
-  EXPECT_THAT(ErrnoOf(Run(co::pwrite(closed, &byte, 1, 0)).status()),
+  EXPECT_THAT(ErrnoOf(Run(syscalls::read(closed, &byte, 1)).status()),
               Eq(EBADF));
-  EXPECT_THAT(ErrnoOf(Run(co::fsync(closed))), Eq(EBADF));
-  EXPECT_THAT(ErrnoOf(Run(co::fdatasync(closed))), Eq(EBADF));
-  EXPECT_THAT(ErrnoOf(Run(co::openat(dir_, "none", 0)).status()), Eq(ENOENT));
-  EXPECT_THAT(ErrnoOf(Run(co::statx(dir_, "none", 0, 0)).status()), Eq(ENOENT));
-  EXPECT_THAT(ErrnoOf(Run(co::linkat(dir_, "none", dir_, "x", 0))), Eq(ENOENT));
-  EXPECT_THAT(ErrnoOf(Run(co::symlinkat("x", dir_, "file"))), Eq(EEXIST));
-  EXPECT_THAT(ErrnoOf(Run(co::getdents64(file_, &byte, 1), false).status()),
-              Eq(ENOTDIR));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::pread(closed, &byte, 1, 0)).status()),
+              Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::pwrite(closed, &byte, 1, 0)).status()),
+              Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::fsync(closed))), Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::fdatasync(closed))), Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::openat(dir_, "none", 0)).status()),
+              Eq(ENOENT));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::statx(dir_, "none", 0, 0)).status()),
+              Eq(ENOENT));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::linkat(dir_, "none", dir_, "x", 0))),
+              Eq(ENOENT));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::symlinkat("x", dir_, "file"))), Eq(EEXIST));
+  EXPECT_THAT(
+      ErrnoOf(Run(syscalls::getdents64(file_, &byte, 1), false).status()),
+      Eq(ENOTDIR));
 }
 
 TEST_P(SyscallsTest, WhatTheRingWouldTakeOtherwiseIsRefused) {
   char byte = 0;
-  EXPECT_THAT(ErrnoOf(Run(co::pread(file_, &byte, 1, -1)).status()),
+  EXPECT_THAT(ErrnoOf(Run(syscalls::pread(file_, &byte, 1, -1)).status()),
               Eq(EINVAL));
-  EXPECT_THAT(ErrnoOf(Run(co::pwrite(file_, &byte, 1, -1)).status()),
+  EXPECT_THAT(ErrnoOf(Run(syscalls::pwrite(file_, &byte, 1, -1)).status()),
               Eq(EINVAL));
-  EXPECT_THAT(ErrnoOf(Run(co::openat(dir_, "new", O_CREAT)).status()),
+  EXPECT_THAT(ErrnoOf(Run(syscalls::openat(dir_, "new", O_CREAT)).status()),
               Eq(EINVAL));
-  EXPECT_THAT(ErrnoOf(Run(co::openat(dir_, ".", O_TMPFILE | O_RDWR)).status()),
-              Eq(EINVAL));
+  EXPECT_THAT(
+      ErrnoOf(Run(syscalls::openat(dir_, ".", O_TMPFILE | O_RDWR)).status()),
+      Eq(EINVAL));
 }
 
 }  // namespace
-}  // namespace ringwork
+}  // namespace co
