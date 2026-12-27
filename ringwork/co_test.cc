@@ -154,6 +154,19 @@ Co<Number> LookThenChange(Change &change) {
   co_return co_await Shielded(ChangeAndRecord(change));
 }
 
+TEST(CancelTest, IsSeenByACoroutineThatAsks) {
+  FakeIo io;
+  Change change;
+  Request<Number> request(io, LookThenChange(change));
+  request.Start();
+  request.Cancel();
+  // The look was too late to stop.
+  io.Finish(0);
+  EXPECT_THAT(io.in_flight(), Eq(0));
+  ASSERT_TRUE(request.result().has_value());
+  EXPECT_TRUE(absl::IsCancelled(request.result()->status()));
+}
+
 // Runs `request` with every order of its operations and a cancellation at any
 // one point or none.
 template <typename T>
@@ -189,6 +202,21 @@ TEST(ShieldedTest, AChangeIsRecordedWheneverTheRequestIsCancelled) {
   } while (choices.Next());
   EXPECT_THAT(changed, Not(Eq(0)));
   EXPECT_THAT(unchanged, Not(Eq(0)));
+}
+
+TEST(ShieldedTest, StartsThoughTheRequestIsCancelled) {
+  const auto look_then_shield = []() -> Co<Number> {
+    const Number looked = co_await Answer(1);
+    EXPECT_THAT(ErrnoOf(looked.status()), Eq(ECANCELED));
+    co_return co_await Shielded(Answer(2));
+  };
+  FakeIo io;
+  Request<Number> request(io, look_then_shield());
+  request.Cancel();
+  request.Start();
+  ASSERT_THAT(io.in_flight(), Eq(1));
+  io.Finish(0);
+  EXPECT_THAT(request.result(), Optional(IsOkAndHolds(2)));
 }
 
 TEST(ShieldedTest, AsksForNoEarlyEnd) {
@@ -308,6 +336,29 @@ TEST(WhenAllTest, RunsTheTasksSideBySide) {
   ASSERT_TRUE(request.result().has_value());
   EXPECT_THAT(std::get<0>(*request.result()), IsOkAndHolds(1));
   EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
+}
+
+TEST(WhenAllTest, IsCancelledWithTheRequest) {
+  FakeIo io;
+  Request<std::tuple<Number, Number>> request(io, Both(1, 2));
+  request.Start();
+  request.Cancel();
+  ASSERT_THAT(io.in_flight(), Eq(2));
+  EXPECT_TRUE(io.cancelled(0));
+  EXPECT_TRUE(io.cancelled(1));
+  io.Finish(0);
+  io.Finish(0);
+}
+
+TEST(WhenAllTest, StartsNothingInACancelledRequest) {
+  FakeIo io;
+  Request<std::tuple<Number, Number>> request(io, Both(1, 2));
+  request.Cancel();
+  request.Start();
+  EXPECT_THAT(io.in_flight(), Eq(0));
+  ASSERT_TRUE(request.result().has_value());
+  EXPECT_THAT(ErrnoOf(std::get<0>(*request.result()).status()), Eq(ECANCELED));
+  EXPECT_THAT(ErrnoOf(std::get<1>(*request.result()).status()), Eq(ECANCELED));
 }
 
 TEST(WhenAllTest, AnErrorCancelsTheOthersAndStillWaits) {

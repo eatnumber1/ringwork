@@ -98,3 +98,13 @@ test --test_output=errors
 import %workspace%/buildbuddy.bazelrc
 
 try-import %workspace%/user.bazelrc
+
+# The address and undefined-behaviour sanitizers in one build.
+build:sanitize --strip=never
+build:sanitize --copt=-fsanitize=address,undefined
+build:sanitize --copt=-fno-sanitize-recover=all
+build:sanitize --copt=-O1
+build:sanitize --copt=-g
+build:sanitize --copt=-fno-omit-frame-pointer
+build:sanitize --linkopt=-fsanitize=address,undefined
+build:sanitize --linkopt=-fsanitize-link-c++-runtime

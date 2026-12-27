@@ -62,8 +62,11 @@ class Unawaited {
 }  // namespace internal
 
 // What a coroutine that gives a T returns. `co_await F()` gives the T.
+// Clang refuses one that is kept longer than a temporary it was passed, or
+// that a function which is no coroutine returns.
 template <typename T>
-class [[nodiscard]] Co : public internal::Unawaited<T> {
+class [[nodiscard, clang::coro_return_type, clang::coro_lifetimebound]] Co
+    : public internal::Unawaited<T> {
  public:
   using promise_type = internal::Promise<T>;
   using internal::Unawaited<T>::Unawaited;
@@ -465,7 +468,8 @@ class GroupAwaiter {
 template <typename T>
 class Request {
  public:
-  Request(Io &io, Co<T> task) : scope_(io), handle_(task.Release()) {
+  Request(Io &io, Co<T> task [[clang::lifetimebound]])
+      : scope_(io), handle_(task.Release()) {
     handle_.promise().scope = &scope_;
   }
   Request(const Request &) = delete;
