@@ -128,5 +128,20 @@ test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1
 # test in 50 ended there before it began.
 build:tsan --strategy=TestRunner=sandboxed,local
 
+# RealtimeSanitizer: a test ends when a coroutine blocks its thread
+# (ringwork/run_coroutine.h).
+build:rtsan --strip=never
+build:rtsan --copt=-fsanitize=realtime
+build:rtsan --copt=-g
+build:rtsan --linkopt=-fsanitize=realtime
+build:rtsan --custom_malloc=//ringwork:rtsan_setup
+# Here, though BuildBuddy builds them: its executors are short of large pages, so
+# the kernel moves pages about, and a thread that touches one meanwhile waits.
+# That is no fault of a coroutine, but the count of its waits has it: one run of
+# co_test in 10 failed there.
+build:rtsan --strategy=TestRunner=sandboxed,local
+# As above, no proofs. The flag has no value for this sanitizer.
+build:rtsan --@bedrock//tools/build_settings:sanitizer=asan
+
 # The lint: the namespace that this project's code is in.
 build --@bedrock//tools/style_matchers:namespaces=co

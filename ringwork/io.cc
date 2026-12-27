@@ -4,6 +4,8 @@
 #include <coroutine>
 #include <optional>
 
+#include "ringwork/run_coroutine.h"
+
 namespace co {
 
 Io::~Io() = default;
@@ -22,7 +24,7 @@ void Operation::AnswerEarly(int result) {
 
 void Operation::Finish(int result) {
   if (!answered_early_) result_ = result;
-  waiter_.resume();
+  RunCoroutine(waiter_);
 }
 
 Scope::Scope(Scope &parent, Reach reach)
