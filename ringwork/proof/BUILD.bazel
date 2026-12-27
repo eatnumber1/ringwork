@@ -3,6 +3,7 @@
 # crux-llvm for every value. A package apart, because all that the proofs build
 # is testonly.
 load("@bedrock//bedrock/proof:proved_test.bzl", "planted", "proof")
+load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@rules_cc//cc:defs.bzl", "cc_test")
 
 package(default_testonly = 1)
@@ -364,3 +365,5 @@ cc_test(
     test = test,
     deps = _PROOF_DEPS,
 ) for name, test, sometimes, plants in _PROOFS]
+
+style_findings_here()

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Coroutines whose operations finish on a ring, or wherever an Io sends them.
+load("@bedrock//tools:style_checks.bzl", "style_findings_here")
+load("@bedrock//tools/blocking:blocking_calls.bzl", "blocking_calls_test")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The proofs copy them with a mistake planted.
@@ -72,6 +74,14 @@ cc_library(
         "@bedrock//bedrock:syscalls",
         "@liburing",
     ],
+)
+
+# No system call here blocks the thread of the ring in what it calls, as far as no
+# pointer hides it: what an Io does is not followed. The other libraries have no
+# coroutine: co.h is templates, which their users' tests read.
+blocking_calls_test(
+    name = "blocking_calls_test",
+    dep = ":syscalls",
 )
 
 cc_test(
@@ -241,3 +251,5 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+style_findings_here()

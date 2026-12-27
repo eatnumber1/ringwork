@@ -127,3 +127,6 @@ test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1
 # more than ThreadSanitizer can bear, and do not let it turn that off. About one
 # test in 50 ended there before it began.
 build:tsan --strategy=TestRunner=sandboxed,local
+
+# The lint: the namespace that this project's code is in.
+build --@bedrock//tools/style_matchers:namespaces=co

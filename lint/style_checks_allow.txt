@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# What the lint finds here and passes: path|function|check|count, and for
+# readability-function-cognitive-complexity the function's complexity. A finding
+# that is not here fails //:style_checks_test, and so does a line that finds
+# more than there is. New code gets no line, but for the first part.
+
+# The library's own promise and awaiter types: here is where they belong. A new
+# one gets a line, so that a review sees it.
+ringwork/co.h|<file scope>|coroutine_promise|2
+ringwork/co.h|await_ready|coroutine_promise|9
+
+# What there was when the lint came. This part only shrinks.
+ringwork/co.h|<file scope>|char_pointer_string|2
+ringwork/co.h|<file scope>|cppcoreguidelines-special-member-functions|6
+ringwork/co.h|<file scope>|misc-include-cleaner|1
+ringwork/co.h|<file scope>|nested_dcfs_namespace|3
+ringwork/co.h|<file scope>|readability-identifier-naming|2
+ringwork/co.h|<file scope>|readability-redundant-typename|3
+ringwork/co.h|CancellableAwaiter|readability-redundant-typename|1
+ringwork/co.h|NextAwaiter|readability-redundant-typename|1
+ringwork/co.h|OnRing|char_pointer_string|1
+ringwork/co.h|OperationAwaiter|char_pointer_string|1
+ringwork/co.h|ShieldedAwaiter|readability-redundant-typename|1
+ringwork/co.h|TaskAwaiter|readability-redundant-typename|1
+ringwork/co.h|await_ready|readability-convert-member-functions-to-static|1
+ringwork/co.h|await_resume|bugprone-unchecked-optional-access|1
+ringwork/co.h|await_resume|const_local_value|1
+ringwork/co.h|await_suspend|bugprone-unchecked-optional-access|1
+ringwork/co.h|await_transform|modernize-return-braced-init-list|2
+ringwork/co.h|class [[nodiscard]] Blocking {|cppcoreguidelines-special-member-functions|1
+ringwork/co.h|class [[nodiscard]] CoGroup {|cppcoreguidelines-special-member-functions|1
+ringwork/co.h|class [[nodiscard]] NextValue {|cppcoreguidelines-special-member-functions|1
+ringwork/co.h|class [[nodiscard]] OnRing {|cppcoreguidelines-special-member-functions|1
+ringwork/co.h|initial_suspend|readability-convert-member-functions-to-static|1
+ringwork/co.h|name|char_pointer_string|1
+ringwork/co_test.cc|<file scope>|capturing_mutating_lambda|1
+ringwork/co_test.cc|<file scope>|const_local_value|3
+ringwork/co_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/co_test.cc|<file scope>|failure_dropped|1
+ringwork/co_test.cc|AfterAGroup|const_local_value|1
+ringwork/co_test.cc|AfterAGroup|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/co_test.cc|ChangeAndRecord|const_local_value|1
+ringwork/co_test.cc|ChangeAndRecord|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/co_test.cc|CountTo|readability-function-cognitive-complexity|17
+ringwork/co_test.cc|LengthOf|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/co_test.cc|LengthOf|failure_dropped|1
+ringwork/co_test.cc|LengthOfTemporary|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/co_test.cc|LookThenChange|const_local_value|1
+ringwork/co_test.cc|LookThenChange|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/co_test.cc|OneThenAnother|const_local_value|1
+ringwork/co_test.cc|OneThenAnother|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/co_test.cc|RunSomeWay|capturing_mutating_lambda|1
+ringwork/co_test.cc|RunSomeWay|const_local_value|1
+ringwork/co_test.cc|TEST|bugprone-unchecked-optional-access|19
+ringwork/co_test.cc|TEST|const_local_value|3
+ringwork/co_test.cc|TEST|cppcoreguidelines-avoid-capturing-lambda-coroutines|1
+ringwork/co_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|10
+ringwork/co_test.cc|TwoChanges|cppcoreguidelines-avoid-reference-coroutine-parameters|2
+ringwork/io.cc|Scope::Cancel|misc-no-recursion|1
+ringwork/io.cc|Scope::Submit|const_local_value|1
+ringwork/io.h|<file scope>|cppcoreguidelines-avoid-magic-numbers|4
+ringwork/io.h|<file scope>|cppcoreguidelines-special-member-functions|4
+ringwork/io.h|class Operation {|cppcoreguidelines-special-member-functions|1
+ringwork/io.h|command|cppcoreguidelines-avoid-magic-numbers|2
+ringwork/pool.h|<file scope>|cppcoreguidelines-special-member-functions|2
+ringwork/pool.h|class PoolIo final : public Io {|cppcoreguidelines-special-member-functions|1
+ringwork/pool_lists.cc|AnsweredOperations::Add|const_local_value|1
+ringwork/pool_ring_test.cc|<file scope>|capturing_mutating_lambda|1
+ringwork/pool_ring_test.cc|<file scope>|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/pool_ring_test.cc|Both|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/pool_ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/pool_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/pool_test.cc|<file scope>|misc-include-cleaner|1
+ringwork/pool_test.cc|FinishSome|misc-include-cleaner|1
+ringwork/pool_test.cc|Pool|pointer_without_nullability|1
+ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-capturing-lambda-coroutines|2
+ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|2
+ringwork/pool_test.cc|TEST_F|misc-include-cleaner|2
+ringwork/pool_test.cc|TEST_F|readability-math-missing-parentheses|1
+ringwork/pool_test.cc|Wait|bugprone-unchecked-optional-access|1
+ringwork/pool_test.cc|WhereItRuns|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/pool_unshare_test.cc|<file scope>|misc-use-internal-linkage|1
+ringwork/proof/co_proof_test.cc|<file scope>|const_local_value|2
+ringwork/proof/co_proof_test.cc|AnyAnswer|cppcoreguidelines-avoid-magic-numbers|2
+ringwork/proof/co_proof_test.cc|Both|const_local_value|1
+ringwork/proof/co_proof_test.cc|ChangeAndRecord|const_local_value|1
+ringwork/proof/co_proof_test.cc|ChangeAndRecord|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/proof/co_proof_test.cc|LookThenChange|const_local_value|1
+ringwork/proof/co_proof_test.cc|LookThenChange|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/proof/co_proof_test.cc|OneThenAnother|const_local_value|1
+ringwork/proof/co_proof_test.cc|OneThenAnother|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/proof/co_proof_test.cc|PROVED_TEST|const_local_value|3
+ringwork/proof/co_proof_test.cc|PROVED_TEST|readability-avoid-nested-conditional-operator|1
+ringwork/proof/co_proof_test.cc|ProveBoth|bugprone-unchecked-optional-access|2
+ringwork/proof/co_proof_test.cc|ProveBoth|const_local_value|3
+ringwork/proof/co_proof_test.cc|ProveCancelSource|const_local_value|3
+ringwork/proof/co_proof_test.cc|ProveShielded|bugprone-unchecked-optional-access|1
+ringwork/proof/co_proof_test.cc|ProveShielded|const_local_value|1
+ringwork/proof/co_proof_test.cc|cancelled|function_names|1
+ringwork/proof/pool_lists_test.cc|PROVED_TEST|google-readability-braces-around-statements|2
+ringwork/proof/pool_lists_test.cc|PROVED_TEST|readability-function-cognitive-complexity|30
+ringwork/proof/pool_lists_test.cc|Remove|google-readability-braces-around-statements|1
+ringwork/proof/pool_lists_test.cc|Step|readability-function-cognitive-complexity|22
+ringwork/ring.cc|Ring::Cancel|readability-avoid-return-with-void-value|1
+ringwork/ring.cc|Ring::Create|const_local_value|1
+ringwork/ring.cc|Ring::Create|cppcoreguidelines-pro-type-member-init|1
+ringwork/ring.cc|Ring::Create|misc-include-cleaner|4
+ringwork/ring.cc|Ring::Create|status_without_builder|1
+ringwork/ring.cc|Ring::FillRing|bugprone-unchecked-optional-access|1
+ringwork/ring.cc|Ring::RunOnce|bugprone-unchecked-optional-access|4
+ringwork/ring.cc|Ring::RunOnce|const_local_value|5
+ringwork/ring.cc|Ring::RunOnce|misc-include-cleaner|2
+ringwork/ring.cc|Ring::RunOnce|readability-function-cognitive-complexity|16
+ringwork/ring.cc|Ring::Submit|const_local_value|1
+ringwork/ring.cc|Ring::WatchWake|misc-include-cleaner|1
+ringwork/ring.cc|Ring::WatchWake|raw_fd_access|1
+ringwork/ring.h|<file scope>|pointer_without_nullability|1
+ringwork/ring.h|class Ring : public Io {|cppcoreguidelines-special-member-functions|2
+ringwork/ring_test.cc|<file scope>|pointer_without_nullability|1
+ringwork/ring_test.cc|Read|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/ring_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/ring_test.cc|SetUp|raw_syscall|1
+ringwork/ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/ring_test.cc|TEST_F|bugprone-unchecked-optional-access|3
+ringwork/ring_test.cc|TEST_F|const_local_value|7
+ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-capturing-lambda-coroutines|3
+ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|3
+ringwork/ring_test.cc|TEST_F|misc-include-cleaner|3
+ringwork/ring_test.cc|TEST_F|raw_fd_access|1
+ringwork/ring_test.cc|TEST_F|raw_syscall|1
+ringwork/ring_test.cc|Write|misc-include-cleaner|1
+ringwork/ring_test.cc|Write|raw_syscall|1
+ringwork/ring_test.cc|class RingTest : public ::testing::Test {|cppcoreguidelines-special-member-functions|1
+ringwork/ring_test.cc|class RingTest : public ::testing::Test {|cppcoreguidelines-virtual-class-destructor|1
+ringwork/ring_test.cc|~RingTest|const_local_value|1
+ringwork/ring_test.cc|~RingTest|failure_dropped|1
+ringwork/ring_test.cc|~RingTest|raw_syscall|1
+ringwork/syscalls.cc|<file scope>|capturing_mutating_lambda|1
+ringwork/syscalls.cc|<file scope>|const_local_value|9
+ringwork/syscalls.cc|<file scope>|misc-include-cleaner|4
+ringwork/syscalls.cc|<file scope>|raw_fd_access|14
+ringwork/syscalls.cc|Count|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/syscalls.cc|fdatasync|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/syscalls.cc|fsync|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/syscalls.cc|getdents64|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/syscalls.cc|getdents64|pointer_without_nullability|1
+ringwork/syscalls.cc|linkat|const_local_value|1
+ringwork/syscalls.cc|pread|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/syscalls.cc|pread|pointer_without_nullability|1
+ringwork/syscalls.cc|pwrite|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/syscalls.cc|pwrite|pointer_without_nullability|1
+ringwork/syscalls.cc|read|cppcoreguidelines-avoid-reference-coroutine-parameters|1
+ringwork/syscalls.cc|read|pointer_without_nullability|1
+ringwork/syscalls.cc|renameat2|const_local_value|1
+ringwork/syscalls.cc|statx|const_local_value|1
+ringwork/syscalls.cc|symlinkat|const_local_value|1
+ringwork/syscalls.cc|unlinkat|const_local_value|1
+ringwork/syscalls.h|<file scope>|pointer_without_nullability|4
+ringwork/syscalls_test.cc|<file scope>|misc-include-cleaner|3
+ringwork/syscalls_test.cc|<file scope>|pointer_without_nullability|1
+ringwork/syscalls_test.cc|INSTANTIATE_TEST_SUITE_P|modernize-type-traits|1
+ringwork/syscalls_test.cc|Run|bugprone-unchecked-optional-access|1
+ringwork/syscalls_test.cc|Run|const_local_value|1
+ringwork/syscalls_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|2
+ringwork/syscalls_test.cc|TEST_P|const_local_value|6
+ringwork/syscalls_test.cc|TEST_P|cppcoreguidelines-avoid-magic-numbers|5
+ringwork/syscalls_test.cc|TEST_P|misc-include-cleaner|2
+ringwork/syscalls_test.cc|TEST_P|misc-override-with-different-visibility|9
+ringwork/testonly/choices.cc|Choices::Pick|google-readability-braces-around-statements|1
+ringwork/testonly/choices_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
+ringwork/testonly/fake_io.h|cancelled|function_names|1
+ringwork/tsan_runtime_test.cc|TEST|readability-inconsistent-ifelse-braces|1

@@ -1,4 +1,18 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+load("@bedrock//tools:style_checks_test.bzl", "style_checks_test")
 
 # For the notices of a release that links ringwork.
 exports_files(["LICENSE"])
+
+# The lint. A package that ends with style_findings_here() is named here.
+style_checks_test(
+    name = "style_checks_test",
+    allowed = "lint/style_checks_allow.txt",
+    approved_macros = "lint/approved_macros.txt",
+    findings = [
+        "//ringwork:style_findings",
+        "//ringwork/proof:style_findings",
+        "//ringwork/testonly:style_findings",
+    ],
+    unordered_walk_sites = "lint/unordered_walk_sites.txt",
+)
