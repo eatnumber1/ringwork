@@ -61,9 +61,10 @@ deepens the stack where nothing is optimized.
 
 `bazel test //...`, and with `--config=sanitize` for the address and
 undefined-behaviour sanitizers, and with `--config=tsan` for the thread
-sanitizer. With `--config=remote` it is done on BuildBuddy, whose key is
-in your `~/.bazelrc` ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on
-your machine.
+sanitizer. With `--config=rtsan` a test fails when a coroutine blocks its thread
+([run_coroutine.h](ringwork/run_coroutine.h)). With `--config=remote` it is done
+on BuildBuddy, whose key is in your `~/.bazelrc`
+([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on your machine.
 
 Two of the tests are [bedrock's checks](https://github.com/eatnumber1/bedrock).
 `style_checks_test` is its lint, which refuses a blocking call in the body of a

@@ -29,6 +29,7 @@
 #include "absl/status/statusor.h"
 #include "bedrock/status.h"
 #include "ringwork/io.h"
+#include "ringwork/run_coroutine.h"
 
 namespace co {
 
@@ -614,7 +615,7 @@ class Request {
   ~Request() { handle_.destroy(); }
 
   // Runs it until it waits. Once.
-  void Start() { handle_.resume(); }
+  void Start() { RunCoroutine(handle_); }
 
   // Asks for an early end. It still has to be waited for.
   void Cancel() { scope_.Cancel(); }

@@ -17,6 +17,7 @@
 #include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "absl/synchronization/mutex.h"
+#include "bedrock/blocking.h"
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "bedrock/thread.h"
@@ -113,12 +114,17 @@ PoolIo::PoolIo(ThreadPool &pool, absl::AnyInvocable<void()> wake)
 
 std::optional<int> PoolIo::Submit(Operation &operation) {
   operation.in_pool.io = this;
-  pool_.Add(operation);
+  bedrock::BlockOnPurpose("a lock that is held only to link an operation",
+                          [&] { pool_.Add(operation); });
   return std::nullopt;
 }
 
 void PoolIo::Cancel(Operation &operation) {
-  if (pool_.Withdraw(operation)) Answer(operation, -ECANCELED);
+  bedrock::BlockOnPurpose(
+      "locks that are held only to link an operation, and to wake a thread",
+      [&] {
+        if (pool_.Withdraw(operation)) Answer(operation, -ECANCELED);
+      });
 }
 
 void PoolIo::Answer(Operation &operation, int result) {
