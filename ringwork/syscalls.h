@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <string_view>
 
+#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/fd.h"
@@ -29,12 +30,14 @@
 
 namespace co::syscalls {
 
-Co<absl::StatusOr<size_t>> read(const bedrock::FileDescriptor &fd, void *buf,
-                                size_t count);
-Co<absl::StatusOr<size_t>> pread(const bedrock::FileDescriptor &fd, void *buf,
-                                 size_t count, off_t offset);
+Co<absl::StatusOr<size_t>> read(const bedrock::FileDescriptor &fd,
+                                void *absl_nonnull buf, size_t count);
+Co<absl::StatusOr<size_t>> pread(const bedrock::FileDescriptor &fd,
+                                 void *absl_nonnull buf, size_t count,
+                                 off_t offset);
 Co<absl::StatusOr<size_t>> pwrite(const bedrock::FileDescriptor &fd,
-                                  const void *buf, size_t count, off_t offset);
+                                  const void *absl_nonnull buf, size_t count,
+                                  off_t offset);
 Co<absl::Status> fsync(const bedrock::FileDescriptor &fd);
 Co<absl::Status> fdatasync(const bedrock::FileDescriptor &fd);
 
@@ -47,7 +50,7 @@ Co<absl::StatusOr<struct statx>> statx(bedrock::DirFd dirfd,
                                        unsigned int mask);
 // Never on the ring: io_uring has none.
 Co<absl::StatusOr<ssize_t>> getdents64(const bedrock::FileDescriptor &fd,
-                                       void *dirp, size_t count);
+                                       void *absl_nonnull dirp, size_t count);
 
 Co<absl::Status> linkat(bedrock::DirFd olddirfd, std::string_view oldpath,
                         bedrock::DirFd newdirfd, std::string_view newpath,

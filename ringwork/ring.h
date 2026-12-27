@@ -10,6 +10,7 @@
 #include <optional>
 #include <utility>
 
+#include "absl/base/nullability.h"
 #include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -47,9 +48,12 @@ class Ring : public Io {
   absl::Status RunOnce();
 
  private:
-  Ring(Io &blocking, const bedrock::FileDescriptor &wake,
+  Ring(const io_uring &ring, Io &blocking, const bedrock::FileDescriptor &wake,
        absl::AnyInvocable<void()> on_wake)
-      : blocking_(blocking), wake_(wake), on_wake_(std::move(on_wake)) {}
+      : ring_(ring),
+        blocking_(blocking),
+        wake_(wake),
+        on_wake_(std::move(on_wake)) {}
 
   // The entry for `operation` if this ring can carry it out.
   std::optional<RingEntry> EntryFor(const Operation &operation) const;
@@ -59,13 +63,17 @@ class Ring : public Io {
   // its end.
   void WatchWake();
 
+  // Has the ring do what has come to it, and waits for one completion.
+  absl::Status SubmitAndWait();
+  // Takes one completion of `ring_`.
+  absl::Status Handle(const io_uring_cqe &completion);
+
+  io_uring ring_;
   Io &blocking_;
   const bedrock::FileDescriptor &wake_;
   absl::AnyInvocable<void()> on_wake_;
-  std::unique_ptr<io_uring_probe, decltype(&io_uring_free_probe)> known_{
-      nullptr, &io_uring_free_probe};
-  // Set by Create, before anything else uses it.
-  std::optional<io_uring> ring_;
+  absl_nullable std::unique_ptr<io_uring_probe, decltype(&io_uring_free_probe)>
+      known_{nullptr, &io_uring_free_probe};
   // In the order they were started. A cancellation is behind its operation, so
   // it cannot meet a later one at the same address.
   std::deque<RingEntry> waiting_;

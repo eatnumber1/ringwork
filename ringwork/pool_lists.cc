@@ -59,7 +59,7 @@ bool WaitingOperations::Withdraw(Operation &operation) {
 }
 
 bool AnsweredOperations::Add(Operation &operation, int result) {
-  const bool is_first = list_.empty();
+  bool is_first = list_.empty();
   operation.in_pool.result = result;
   list_.Add(operation);
   return is_first;

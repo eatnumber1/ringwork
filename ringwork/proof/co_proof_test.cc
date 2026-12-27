@@ -81,7 +81,7 @@ struct Change {
   bool recorded = false;
 };
 Co<Number> ChangeAndRecord(Change &change) {
-  const Number changed = co_await Step();
+  Number changed = co_await Step();
   if (!changed.ok()) co_return changed;
   change.changed = true;
   // Where a cancellation would show, if it reached this.
@@ -90,7 +90,7 @@ Co<Number> ChangeAndRecord(Change &change) {
   co_return changed;
 }
 Co<Number> LookThenChange(Change &change) {
-  const Number looked = co_await Step();
+  Number looked = co_await Step();
   if (!looked.ok()) co_return looked;
   co_return co_await Shielded(ChangeAndRecord(change));
 }
@@ -105,7 +105,7 @@ void ProveShielded(Cancelled when) {
   request.Start();
   EXPECT_TRUE(io.in_flight() == 1);
   if (when == Cancelled::kAtFirst) request.Cancel();
-  const int look = AnyAnswer("look fails", "look");
+  int look = AnyAnswer("look fails", "look");
   io.FinishWith(0, look);
   // Too late or not, a cancellation does not keep the change from starting.
   EXPECT_TRUE((io.in_flight() == 1) == (look >= 0));
@@ -132,16 +132,16 @@ PROVED_TEST(ShieldedProof, NeverCancelled) { ProveShielded(Cancelled::kNever); }
 // One task that `source` cancels, and then another of the same coroutine. Which
 // succeeded: 1 for the one, 2 for the other.
 Co<uint32_t> OneThenAnother(CancelSource &source) {
-  const Number one = co_await Cancellable(source, Step());
-  const Number other = co_await Step();
+  Number one = co_await Cancellable(source, Step());
+  Number other = co_await Step();
   co_return (one.ok() ? 1u : 0u) + (other.ok() ? 2u : 0u);
 }
 
 void ProveCancelSource(Cancelled when) {
   TwoAtATime io;
   CancelSource source;
-  const int one = AnyAnswer("one fails", "one");
-  const int other = AnyAnswer("other fails", "other");
+  int one = AnyAnswer("one fails", "one");
+  int other = AnyAnswer("other fails", "other");
   Request<uint32_t> request(io, OneThenAnother(source));
   if (when == Cancelled::kBeforeStart) source.Cancel();
   request.Start();
@@ -155,8 +155,8 @@ void ProveCancelSource(Cancelled when) {
   EXPECT_TRUE(io.in_flight() == 1);
   EXPECT_FALSE(io.cancelled(0));
   io.FinishWith(0, other);
-  const uint32_t want = (when == Cancelled::kAtFirst && one >= 0 ? 1u : 0u) +
-                        (other >= 0 ? 2u : 0u);
+  uint32_t want = (when == Cancelled::kAtFirst && one >= 0 ? 1u : 0u) +
+                  (other >= 0 ? 2u : 0u);
   EXPECT_TRUE(request.result() == want);
   SOMETIMES(want == 0);
   SOMETIMES(want >= 2);
@@ -180,8 +180,8 @@ Co<std::array<int, 2>> Both() {
 // The task `ends_first`, 0 or 1, has its answer before the other.
 void ProveBoth(size_t ends_first, Cancelled when) {
   TwoAtATime io;
-  const int early = AnyAnswer("early fails", "early");
-  const int late = AnyAnswer("late fails", "late");
+  int early = AnyAnswer("early fails", "early");
+  int late = AnyAnswer("late fails", "late");
   Request<std::array<int, 2>> request(io, Both());
   request.Start();
   EXPECT_TRUE(io.in_flight() == 2);
@@ -192,7 +192,7 @@ void ProveBoth(size_t ends_first, Cancelled when) {
   io.FinishWith(ends_first, early);
   // It waits for the other one, however the first ended.
   EXPECT_FALSE(request.result().has_value());
-  const bool other_cancelled = early < 0 || when == Cancelled::kAtFirst;
+  bool other_cancelled = early < 0 || when == Cancelled::kAtFirst;
   EXPECT_TRUE(io.cancelled(0) == other_cancelled);
   io.FinishWith(0, late);
   EXPECT_TRUE(request.result().has_value());
@@ -215,7 +215,7 @@ PROVED_TEST(WhenAllProof, SecondEndsFirstCancelled) {
 Generator<int> Listing() {
   int at = 0;
   for (int i = 0; i < 2; ++i) {
-    const Number filled = co_await Step();
+    Number filled = co_await Step();
     if (!filled.ok()) co_return filled.status();
     co_yield at++;
     co_yield at++;
@@ -234,17 +234,21 @@ Co<int> CountListing() {
 }
 PROVED_TEST(GeneratorProof, GivesWhatCameBeforeAnError) {
   TwoAtATime io;
-  const int first = AnyAnswer("first fails", "first");
-  const int second = AnyAnswer("second fails", "second");
+  int first = AnyAnswer("first fails", "first");
+  int second = AnyAnswer("second fails", "second");
   Request<int> request(io, CountListing());
   request.Start();
   io.FinishWith(0, first);
   EXPECT_TRUE(io.in_flight() == (first < 0 ? 0 : 1));
   if (io.in_flight() > 0) io.FinishWith(0, second);
-  const int want = first < 0 ? -1 : second < 0 ? -3 : 4;
+  constexpr int kAll = 4;
+  constexpr int kFirstTwo = -3;
+  int want = kAll;
+  if (second < 0) want = kFirstTwo;
+  if (first < 0) want = -1;
   EXPECT_TRUE(request.result() == want);
-  SOMETIMES(want == 4);
-  SOMETIMES(want == -3);
+  SOMETIMES(want == kAll);
+  SOMETIMES(want == kFirstTwo);
 }
 
 }  // namespace

@@ -74,7 +74,9 @@ cc_library(
         ":run_coroutine",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
+        "@bedrock//bedrock:fd_raw",
         "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:syscalls",
         "@liburing",
     ],
 )
@@ -101,10 +103,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":io",
+        "@absl//absl/base:nullability",
         "@absl//absl/functional:any_invocable",
         "@absl//absl/status",
+        "@absl//absl/status:status_macros",
         "@absl//absl/status:statusor",
-        "@bedrock//bedrock:fd_raw",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@liburing",
@@ -119,6 +122,7 @@ cc_library(
     deps = [
         ":co",
         ":io",
+        "@absl//absl/base:nullability",
         "@absl//absl/status",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:fd_raw",
@@ -173,7 +177,6 @@ cc_test(
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
-        "@bedrock//bedrock:fd_raw",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@googletest//:gtest",

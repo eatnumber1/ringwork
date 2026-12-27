@@ -15,7 +15,6 @@
 #ifndef RINGWORK_CO_H_
 #define RINGWORK_CO_H_
 
-#include <array>
 #include <cerrno>
 #include <coroutine>
 #include <cstddef>
@@ -331,7 +330,7 @@ class OperationAwaiter {
       return bedrock::ErrnoToStatus(ECANCELED, "The request is cancelled");
     }
     scope_.Remove(operation_);
-    const int result = operation_.result();
+    int result = operation_.result();
     if (result < 0) return bedrock::ErrnoToStatus(-result, name_);
     return result;
   }
@@ -471,8 +470,7 @@ struct GeneratorPromise : PromiseBase {
 template <typename T>
 class NextAwaiter {
  public:
-  NextAwaiter(typename Generator<T>::Handle handle, Scope &scope)
-      : handle_(handle) {
+  NextAwaiter(Generator<T>::Handle handle, Scope &scope) : handle_(handle) {
     // Whoever asks says what cancels it.
     handle_.promise().scope = &scope;
   }
@@ -487,14 +485,14 @@ class NextAwaiter {
   }
 
  private:
-  typename Generator<T>::Handle handle_;
+  Generator<T>::Handle handle_;
 };
 
 // Runs a coroutine for one that awaits it, and owns it meanwhile.
 template <typename T>
 class TaskAwaiter {
  public:
-  TaskAwaiter(typename Unawaited<T>::Handle handle, Scope &scope)
+  TaskAwaiter(Unawaited<T>::Handle handle, Scope &scope)
       : task_(handle), handle_(handle) {
     handle_.promise().scope = &scope;
   }
@@ -508,13 +506,13 @@ class TaskAwaiter {
 
  private:
   Unawaited<T> task_;
-  typename Unawaited<T>::Handle handle_;
+  Unawaited<T>::Handle handle_;
 };
 
 template <typename T>
 class ShieldedAwaiter {
  public:
-  ShieldedAwaiter(typename Unawaited<T>::Handle handle, Scope &parent)
+  ShieldedAwaiter(Unawaited<T>::Handle handle, Scope &parent)
       : scope_(parent, Scope::Reach::kShielded), task_(handle, scope_) {}
 
   bool await_ready() const { return false; }
@@ -531,7 +529,7 @@ class ShieldedAwaiter {
 template <typename T>
 class CancellableAwaiter {
  public:
-  CancellableAwaiter(CancelSource &source, typename Unawaited<T>::Handle handle,
+  CancellableAwaiter(CancelSource &source, Unawaited<T>::Handle handle,
                      Scope &parent)
       : source_(source),
         scope_(parent, Scope::Reach::kWithParent),
@@ -625,7 +623,7 @@ class Request {
 
  private:
   Scope scope_;
-  typename internal::Unawaited<T>::Handle handle_;
+  internal::Unawaited<T>::Handle handle_;
 };
 
 }  // namespace co
