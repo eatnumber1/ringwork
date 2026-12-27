@@ -28,6 +28,7 @@
 #include "bedrock/syscalls.h"
 #include "ringwork/co.h"
 #include "ringwork/io.h"
+#include "ringwork/status_macros.h"
 
 // A coroutine keeps a copy of each name it is given, because the kernel wants
 // it with a NUL at its end.
@@ -158,8 +159,8 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
         return fd.ok() ? FdAccess::Release(*std::move(fd))
                        : Answer(fd.status());
       });
-  if (!opened.ok()) co_return opened.status();
-  co_return FdAccess::Wrap(*opened);
+  CO_ASSIGN_OR_RETURN(int fd, std::move(opened));
+  co_return FdAccess::Wrap(fd);
 }
 
 Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
@@ -179,7 +180,7 @@ Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
         found = *answer;
         return 0;
       });
-  if (!done.ok()) co_return done.status();
+  CO_RETURN_IF_ERROR(done.status());
   co_return found;
 }
 

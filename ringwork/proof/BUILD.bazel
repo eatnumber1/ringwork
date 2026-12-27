@@ -196,6 +196,7 @@ proof(
 # step of a coroutine is what a pointer to a function says.
 _PROOF_DEPS = [
     "//ringwork:co",
+    "//ringwork:status_macros",
     "//ringwork:io",
     "@absl//absl/base:nullability",
     "@absl//absl/status",

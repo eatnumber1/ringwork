@@ -20,6 +20,7 @@
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
 #include "ringwork/io.h"
+#include "ringwork/status_macros.h"
 
 namespace co {
 namespace {
@@ -84,8 +85,7 @@ struct Change {
   bool recorded = false;
 };
 Co<Number> ChangeAndRecord(Change &change) {
-  Number changed = co_await Step();
-  if (!changed.ok()) co_return changed;
+  CO_ASSIGN_OR_RETURN(int changed, co_await Step());
   change.changed = true;
   // Where a cancellation would show, if it reached this.
   if (co_await IsCancelled()) co_return absl::CancelledError();
@@ -93,8 +93,7 @@ Co<Number> ChangeAndRecord(Change &change) {
   co_return changed;
 }
 Co<Number> LookThenChange(Change &change) {
-  Number looked = co_await Step();
-  if (!looked.ok()) co_return looked;
+  CO_RETURN_IF_ERROR((co_await Step()).status());
   co_return co_await Shielded(ChangeAndRecord(change));
 }
 
@@ -218,8 +217,7 @@ PROVED_TEST(WhenAllProof, SecondEndsFirstCancelled) {
 Generator<int> Listing() {
   int at = 0;
   for (int i = 0; i < 2; ++i) {
-    Number filled = co_await Step();
-    if (!filled.ok()) co_return filled.status();
+    CO_RETURN_IF_ERROR((co_await Step()).status());
     co_yield at++;
     co_yield at++;
   }

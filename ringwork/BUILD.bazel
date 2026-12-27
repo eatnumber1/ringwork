@@ -97,6 +97,31 @@ cc_library(
 )
 
 cc_library(
+    name = "status_macros",
+    hdrs = ["status_macros.h"],
+    visibility = ["//visibility:public"],
+    deps = ["@absl//absl/status:status_macros"],
+)
+
+cc_test(
+    name = "status_macros_test",
+    size = "small",
+    srcs = ["status_macros_test.cc"],
+    deps = [
+        ":co",
+        ":status_macros",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "ring",
     srcs = ["ring.cc"],
     hdrs = ["ring.h"],
@@ -122,6 +147,7 @@ cc_library(
     deps = [
         ":co",
         ":io",
+        ":status_macros",
         "@absl//absl/base:nullability",
         "@absl//absl/status",
         "@absl//absl/status:status_macros",
@@ -213,6 +239,7 @@ cc_test(
     deps = [
         ":co",
         ":io",
+        ":status_macros",
         "//ringwork/testonly:choices",
         "//ringwork/testonly:fake_io",
         "@absl//absl/status",

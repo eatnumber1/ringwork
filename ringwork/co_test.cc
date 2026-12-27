@@ -17,6 +17,7 @@
 #include "bedrock/status.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "ringwork/status_macros.h"
 #include "ringwork/testonly/choices.h"
 #include "ringwork/testonly/fake_io.h"
 
@@ -142,15 +143,14 @@ Co<Number> ChangeAndRecord(Change &change) {
     change.changed = true;
     return 0;
   });
-  if (!changed.ok()) co_return changed;
+  CO_RETURN_IF_ERROR(changed.status());
   co_return co_await Blocking([&] {
     change.recorded = true;
     return 0;
   });
 }
 Co<Number> LookThenChange(Change &change) {
-  Number looked = co_await Answer(0);
-  if (!looked.ok()) co_return looked;
+  CO_RETURN_IF_ERROR((co_await Answer(0)).status());
   if (co_await IsCancelled()) co_return absl::CancelledError();
   co_return co_await Shielded(ChangeAndRecord(change));
 }
@@ -287,7 +287,7 @@ Generator<int> CountTo(int end, int broken) {
       }
       return count;
     });
-    if (!filled.ok()) co_return filled.status();
+    CO_RETURN_IF_ERROR(filled.status());
     if (*filled == 0) co_return absl::OkStatus();
     for (int i = 0; i < *filled; ++i) {
       co_yield buffer.at(static_cast<size_t>(i));
