@@ -3,18 +3,25 @@
 
 #include <fcntl.h>
 #include <liburing.h>
-#include <sys/stat.h>
+#include <liburing/io_uring.h>
+#include <linux/openat2.h>
+#include <linux/stat.h>
 #include <sys/types.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "absl/base/nullability.h"
 #include "absl/status/status.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
+#include "bedrock/blocking.h"
+#include "bedrock/fd.h"
 #include "bedrock/fd_raw.h"
 #include "bedrock/msan.h"
 #include "bedrock/status.h"
@@ -43,34 +50,49 @@ int Answer(const absl::StatusOr<Size> &size) {
 // read(2): the most that one call transfers. It fits in an entry and in an
 // answer.
 unsigned Count(size_t count) {
-  return static_cast<unsigned>(std::min<size_t>(count, 0x7ffff000));
+  constexpr size_t kMost = 0x7ffff000;
+  return static_cast<unsigned>(std::min(count, kMost));
+}
+
+// Fails when a name on the way is not in memory, or on another mount.
+absl::StatusOr<struct statx> StatInMemory(DirFd dirfd, std::string_view path,
+                                          int flags, unsigned int mask) {
+  if (path.empty()) return bedrock::syscalls::statx(dirfd, path, flags, mask);
+  int follow = (flags & AT_SYMLINK_NOFOLLOW) != 0 ? O_NOFOLLOW : 0;
+  ASSIGN_OR_RETURN(FileDescriptor file, bedrock::syscalls::openat2(
+                                            dirfd, path, O_PATH | follow,
+                                            RESOLVE_CACHED | RESOLVE_NO_XDEV));
+  return bedrock::syscalls::statx(file, "", AT_EMPTY_PATH, mask);
 }
 
 }  // namespace
 
-Co<absl::StatusOr<size_t>> read(const FileDescriptor &fd, void *buf,
-                                size_t count) {
+Co<absl::StatusOr<size_t>> read(const FileDescriptor &fd,
+                                void *absl_nonnull buf, size_t count) {
   // -1: at the file's own offset, and moves it.
-  const absl::StatusOr<int> got = co_await OnRing(
+  absl::StatusOr<int> got = co_await OnRing(
       "read",
       [&](RingEntry &entry) {
-        io_uring_prep_read(&entry.sqe, FdAccess::Get(fd), buf, Count(count),
-                           static_cast<__u64>(-1));
+        io_uring_prep_read(&entry.sqe, -1, buf, Count(count),
+                           static_cast<uint64_t>(-1));
+        entry.SetFd(fd);
       },
       [&] { return Answer(bedrock::syscalls::read(fd, buf, Count(count))); });
   if (got.ok()) bedrock::KernelWrote(buf, static_cast<size_t>(*got));
   co_return got;
 }
 
-Co<absl::StatusOr<size_t>> pread(const FileDescriptor &fd, void *buf,
-                                 size_t count, off_t offset) {
+Co<absl::StatusOr<size_t>> pread(const FileDescriptor &fd,
+                                 void *absl_nonnull buf, size_t count,
+                                 off_t offset) {
   // On the ring -1 would mean the file's own offset.
   if (offset < 0) co_return bedrock::ErrnoToStatus(EINVAL, "pread");
-  const absl::StatusOr<int> got = co_await OnRing(
+  absl::StatusOr<int> got = co_await OnRing(
       "pread",
       [&](RingEntry &entry) {
-        io_uring_prep_read(&entry.sqe, FdAccess::Get(fd), buf, Count(count),
-                           static_cast<__u64>(offset));
+        io_uring_prep_read(&entry.sqe, -1, buf, Count(count),
+                           static_cast<uint64_t>(offset));
+        entry.SetFd(fd);
       },
       [&] {
         return Answer(bedrock::syscalls::pread(fd, buf, Count(count), offset));
@@ -79,14 +101,16 @@ Co<absl::StatusOr<size_t>> pread(const FileDescriptor &fd, void *buf,
   co_return got;
 }
 
-Co<absl::StatusOr<size_t>> pwrite(const FileDescriptor &fd, const void *buf,
-                                  size_t count, off_t offset) {
+Co<absl::StatusOr<size_t>> pwrite(const FileDescriptor &fd,
+                                  const void *absl_nonnull buf, size_t count,
+                                  off_t offset) {
   if (offset < 0) co_return bedrock::ErrnoToStatus(EINVAL, "pwrite");
   co_return co_await OnRing(
       "pwrite",
       [&](RingEntry &entry) {
-        io_uring_prep_write(&entry.sqe, FdAccess::Get(fd), buf, Count(count),
-                            static_cast<__u64>(offset));
+        io_uring_prep_write(&entry.sqe, -1, buf, Count(count),
+                            static_cast<uint64_t>(offset));
+        entry.SetFd(fd);
       },
       [&] {
         return Answer(bedrock::syscalls::pwrite(fd, buf, Count(count), offset));
@@ -97,7 +121,8 @@ Co<absl::Status> fsync(const FileDescriptor &fd) {
   co_return (co_await OnRing(
                  "fsync",
                  [&](RingEntry &entry) {
-                   io_uring_prep_fsync(&entry.sqe, FdAccess::Get(fd), 0);
+                   io_uring_prep_fsync(&entry.sqe, -1, 0);
+                   entry.SetFd(fd);
                  },
                  [&] { return Answer(bedrock::syscalls::fsync(fd)); }))
       .status();
@@ -107,8 +132,8 @@ Co<absl::Status> fdatasync(const FileDescriptor &fd) {
   co_return (co_await OnRing(
                  "fdatasync",
                  [&](RingEntry &entry) {
-                   io_uring_prep_fsync(&entry.sqe, FdAccess::Get(fd),
-                                       IORING_FSYNC_DATASYNC);
+                   io_uring_prep_fsync(&entry.sqe, -1, IORING_FSYNC_DATASYNC);
+                   entry.SetFd(fd);
                  },
                  [&] { return Answer(bedrock::syscalls::fdatasync(fd)); }))
       .status();
@@ -119,12 +144,13 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
   if ((flags & O_CREAT) != 0 || (flags & O_TMPFILE) == O_TMPFILE) {
     co_return bedrock::ErrnoToStatus(EINVAL, "openat without a mode");
   }
-  const std::string name(path);
-  const absl::StatusOr<int> opened = co_await OnRing(
+  std::string name(path);
+  absl::StatusOr<int> opened = co_await OnRing(
       "openat",
       [&](RingEntry &entry) {
-        io_uring_prep_openat(&entry.sqe, FdAccess::Get(dirfd), name.c_str(),
-                             flags | O_CLOEXEC, 0);
+        io_uring_prep_openat(&entry.sqe, -1, name.c_str(), flags | O_CLOEXEC,
+                             0);
+        entry.SetFd(dirfd);
       },
       [&] {
         absl::StatusOr<FileDescriptor> fd =
@@ -138,16 +164,16 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
 
 Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
                                        int flags, unsigned int mask) {
-  const std::string name(path);
+  std::string name(path);
   struct statx found = {};
-  const absl::StatusOr<int> done = co_await OnRing(
+  absl::StatusOr<int> done = co_await OnRing(
       "statx",
       [&](RingEntry &entry) {
-        io_uring_prep_statx(&entry.sqe, FdAccess::Get(dirfd), name.c_str(),
-                            flags, mask, &found);
+        io_uring_prep_statx(&entry.sqe, -1, name.c_str(), flags, mask, &found);
+        entry.SetFd(dirfd);
       },
       [&] {
-        const absl::StatusOr<struct statx> answer =
+        absl::StatusOr<struct statx> answer =
             bedrock::syscalls::statx(dirfd, name, flags, mask);
         if (!answer.ok()) return Answer(answer.status());
         found = *answer;
@@ -157,8 +183,26 @@ Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
   co_return found;
 }
 
-Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd, void *dirp,
-                                       size_t count) {
+Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,
+                                                   std::string_view path,
+                                                   int flags,
+                                                   unsigned int mask) {
+  std::string name(path);
+  // Other flags and fields may take a wait.
+  constexpr int kFlags = AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH | AT_NO_AUTOMOUNT;
+  constexpr unsigned int kMask = STATX_BASIC_STATS | STATX_BTIME;
+  if ((flags & ~kFlags) == 0 && (mask & ~kMask) == 0 &&
+      !co_await IsCancelled()) {
+    absl::StatusOr<struct statx> found = bedrock::BlockOnPurpose(
+        "RESOLVE_CACHED does not wait, and the inode is in memory",
+        [&] { return StatInMemory(dirfd, name, flags, mask); });
+    if (found.ok()) co_return found;
+  }
+  co_return co_await statx(dirfd, name, flags, mask);
+}
+
+Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd,
+                                       void *absl_nonnull dirp, size_t count) {
   co_return co_await Blocking([&] {
     return Answer(bedrock::syscalls::getdents64(fd, dirp, Count(count)));
   });
@@ -166,14 +210,15 @@ Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd, void *dirp,
 
 Co<absl::Status> linkat(DirFd olddirfd, std::string_view oldpath,
                         DirFd newdirfd, std::string_view newpath, int flags) {
-  const std::string from(oldpath);
-  const std::string to(newpath);
+  std::string from(oldpath);
+  std::string to(newpath);
   co_return (co_await OnRing(
                  "linkat",
                  [&](RingEntry &entry) {
-                   io_uring_prep_linkat(&entry.sqe, FdAccess::Get(olddirfd),
-                                        from.c_str(), FdAccess::Get(newdirfd),
+                   io_uring_prep_linkat(&entry.sqe, -1, from.c_str(), -1,
                                         to.c_str(), flags);
+                   entry.SetFd(olddirfd);
+                   entry.SetNewDirectory(newdirfd);
                  },
                  [&] {
                    return Answer(bedrock::syscalls::linkat(
@@ -184,14 +229,14 @@ Co<absl::Status> linkat(DirFd olddirfd, std::string_view oldpath,
 
 Co<absl::Status> symlinkat(std::string_view target, DirFd newdirfd,
                            std::string_view linkpath) {
-  const std::string text(target);
-  const std::string name(linkpath);
+  std::string text(target);
+  std::string name(linkpath);
   co_return (
       co_await OnRing(
           "symlinkat",
           [&](RingEntry &entry) {
-            io_uring_prep_symlinkat(&entry.sqe, text.c_str(),
-                                    FdAccess::Get(newdirfd), name.c_str());
+            io_uring_prep_symlinkat(&entry.sqe, text.c_str(), -1, name.c_str());
+            entry.SetFd(newdirfd);
           },
           [&] {
             return Answer(bedrock::syscalls::symlinkat(text, newdirfd, name));
@@ -202,14 +247,15 @@ Co<absl::Status> symlinkat(std::string_view target, DirFd newdirfd,
 Co<absl::Status> renameat2(DirFd olddirfd, std::string_view oldpath,
                            DirFd newdirfd, std::string_view newpath,
                            unsigned int flags) {
-  const std::string from(oldpath);
-  const std::string to(newpath);
+  std::string from(oldpath);
+  std::string to(newpath);
   co_return (co_await OnRing(
                  "renameat2",
                  [&](RingEntry &entry) {
-                   io_uring_prep_renameat(&entry.sqe, FdAccess::Get(olddirfd),
-                                          from.c_str(), FdAccess::Get(newdirfd),
+                   io_uring_prep_renameat(&entry.sqe, -1, from.c_str(), -1,
                                           to.c_str(), flags);
+                   entry.SetFd(olddirfd);
+                   entry.SetNewDirectory(newdirfd);
                  },
                  [&] {
                    return Answer(bedrock::syscalls::renameat2(
@@ -219,12 +265,12 @@ Co<absl::Status> renameat2(DirFd olddirfd, std::string_view oldpath,
 }
 
 Co<absl::Status> unlinkat(DirFd dirfd, std::string_view path, int flags) {
-  const std::string name(path);
+  std::string name(path);
   co_return (co_await OnRing(
                  "unlinkat",
                  [&](RingEntry &entry) {
-                   io_uring_prep_unlinkat(&entry.sqe, FdAccess::Get(dirfd),
-                                          name.c_str(), flags);
+                   io_uring_prep_unlinkat(&entry.sqe, -1, name.c_str(), flags);
+                   entry.SetFd(dirfd);
                  },
                  [&] {
                    return Answer(

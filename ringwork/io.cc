@@ -2,13 +2,25 @@
 #include "ringwork/io.h"
 
 #include <coroutine>
+#include <cstdint>
 #include <optional>
 
+#include "bedrock/fd.h"
+#include "bedrock/fd_raw.h"
 #include "ringwork/run_coroutine.h"
 
 namespace co {
 
 Io::~Io() = default;
+
+void RingEntry::SetFd(bedrock::DirFd fd) {
+  sqe.fd = bedrock::FdAccess::Get(fd);
+}
+
+void RingEntry::SetNewDirectory(bedrock::DirFd fd) {
+  // Where io_uring_prep_linkat and io_uring_prep_renameat put it.
+  sqe.len = static_cast<uint32_t>(bedrock::FdAccess::Get(fd));
+}
 
 std::optional<RingEntry> Operation::Entry() const {
   if (!prepare_.has_value()) return std::nullopt;
@@ -64,7 +76,7 @@ bool Scope::Submit(Operation &operation, std::coroutine_handle<> waiter) {
   operation.next_ = operations_;
   if (operations_ != nullptr) operations_->previous_ = &operation;
   operations_ = &operation;
-  const std::optional<int> answer = operation.io_->Submit(operation);
+  std::optional<int> answer = operation.io_->Submit(operation);
   if (!answer.has_value()) return true;
   operation.result_ = *answer;
   return false;
