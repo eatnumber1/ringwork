@@ -13,6 +13,7 @@
 
 #include "absl/base/nullability.h"
 #include "absl/functional/function_ref.h"
+#include "bedrock/fd.h"
 #include "bedrock/span_of.h"
 
 namespace co {
@@ -24,17 +25,28 @@ class Scope;
 // An entry of a ring that has 128-byte ones (IORING_SETUP_SQE128), as Ring's
 // are: FUSE's commands need the room.
 struct RingEntry {
+  static constexpr size_t kSize = 128;
+  static constexpr size_t kCommandSize = 80;
+
   // What the command of an IORING_OP_URING_CMD is written to: `sqe.cmd`, which
   // goes on through `rest`.
-  std::span<std::byte, 80> command() {
-    return std::as_writable_bytes(bedrock::SpanOf(this, 1)).last<80>();
+  std::span<std::byte, kCommandSize> command() {
+    return std::as_writable_bytes(bedrock::SpanOf(this, 1))
+        .last<kCommandSize>();
   }
 
+  // The descriptor that the operation is on. After the io_uring_prep_*, which
+  // gets -1 in its place.
+  void SetFd(bedrock::DirFd fd);
+  // The new directory of a link or a rename, in the same way.
+  void SetNewDirectory(bedrock::DirFd fd);
+
   io_uring_sqe sqe;
-  std::array<std::byte, 64> rest;
+  std::array<std::byte, sizeof(io_uring_sqe)> rest;
 };
-static_assert(sizeof(RingEntry) == 128);
-static_assert(offsetof(io_uring_sqe, cmd) == 128 - 80);
+static_assert(sizeof(RingEntry) == RingEntry::kSize);
+static_assert(offsetof(io_uring_sqe, cmd) ==
+              RingEntry::kSize - RingEntry::kCommandSize);
 
 // One operation in flight. It lives in the frame of the coroutine that awaits
 // it, so it stays where it is until it has finished.

@@ -6,8 +6,9 @@
 namespace co {
 
 size_t Choices::Pick(size_t count) {
-  if (made_ == choices_.size())
+  if (made_ == choices_.size()) {
     choices_.push_back({.picked = 0, .count = count});
+  }
   return choices_.at(made_++).picked;
 }
 

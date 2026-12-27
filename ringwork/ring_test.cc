@@ -23,7 +23,7 @@
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
-#include "bedrock/fd_raw.h"
+#include "bedrock/fd.h"
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "gmock/gmock.h"
@@ -148,7 +148,7 @@ TEST_F(RingTest, CancelsAReadThatWouldWaitForever) {
 TEST_F(RingTest, StartsAndCancelsMoreThanTheRingHasRoomFor) {
   MakeRing(1);
   std::array<char, 3> bytes = {};
-  const auto all = [&]() -> Co<std::tuple<Number, Number, Number>> {
+  auto all = [&]() -> Co<std::tuple<Number, Number, Number>> {
     co_return co_await WhenAll(Read(pipe_[0], bytes[0]),
                                Read(pipe_[0], bytes[1]),
                                Read(pipe_[0], bytes[2]));
@@ -164,7 +164,7 @@ TEST_F(RingTest, StartsAndCancelsMoreThanTheRingHasRoomFor) {
 }
 
 TEST_F(RingTest, GivesTheOtherIoWhatHasNoEntry) {
-  const auto call = []() -> Co<Number> {
+  auto call = []() -> Co<Number> {
     co_return co_await Blocking([] { return 7; });
   };
   Request<Number> request(*ring_, call());
@@ -175,7 +175,7 @@ TEST_F(RingTest, GivesTheOtherIoWhatHasNoEntry) {
 }
 
 TEST_F(RingTest, GivesTheOtherIoWhatTheKernelDoesNotKnow) {
-  const auto call = []() -> Co<Number> {
+  auto call = []() -> Co<Number> {
     co_return co_await OnRing(
         "unknown", [](RingEntry &entry) { entry.sqe.opcode = IORING_OP_LAST; },
         [] { return 7; });
@@ -194,12 +194,12 @@ TEST_F(RingTest, CarriesACommandOfADriver) {
   absl::StatusOr<bedrock::FileDescriptor> null =
       bedrock::syscalls::openat(bedrock::DirFd::kCwd, "/dev/null", O_RDWR);
   ASSERT_THAT(null, IsOk());
-  const auto call = [&]() -> Co<Number> {
+  auto call = [&]() -> Co<Number> {
     co_return co_await OnRing(
         "null command",
         [&](RingEntry &entry) {
-          io_uring_prep_rw(IORING_OP_URING_CMD, &entry.sqe,
-                           bedrock::FdAccess::Get(*null), nullptr, 0, 0);
+          io_uring_prep_rw(IORING_OP_URING_CMD, &entry.sqe, -1, nullptr, 0, 0);
+          entry.SetFd(*null);
           std::ranges::fill(entry.command(), std::byte{0xff});
         },
         [] { return -EOPNOTSUPP; });
@@ -213,7 +213,7 @@ TEST_F(RingTest, CarriesACommandOfADriver) {
 // A poll that goes on after each answer has two before the coroutine is
 // resumed.
 TEST_F(RingTest, FinishesAtTheLastAnswerWithTheFirst) {
-  const auto poll = [&]() -> Co<Number> {
+  auto poll = [&]() -> Co<Number> {
     co_return co_await OnRing(
         "poll",
         [&](RingEntry &entry) {
@@ -244,7 +244,7 @@ TEST(RingEntryTest, ACommandFillsTheEntryToItsEnd) {
 // A mapping left behind keeps the ring alive, and with it a FUSE connection
 // whose commands are on it. liburing 2.5 left one of a ring like ours.
 TEST_F(RingTest, LeavesNothingMappedAtItsEnd) {
-  const auto mapped = [] {
+  auto mapped = [] {
     std::ifstream maps("/proc/self/maps");
     return std::string(std::istreambuf_iterator<char>(maps), {});
   };

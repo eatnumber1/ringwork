@@ -51,7 +51,7 @@ proof(
             src = "//ringwork:pool_lists.cc",
             check = "wake == expected_answered.size == 0",
             library = "//ringwork:pool_lists",
-            new = "return true || is_first;",
+            new = "return is_first || true;",
             old = "return is_first;",
         ),
         planted(
@@ -333,7 +333,7 @@ _PROOFS = [
     (
         "generator",
         "GeneratorProof.GivesWhatCameBeforeAnError",
-        ["want == 4", "want == -3"],
+        ["want == kAll", "want == kFirstTwo"],
         [planted(
             name = "loses_the_error",
             src = "//ringwork:co.h",

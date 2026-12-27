@@ -91,7 +91,7 @@ static_assert(kStaysPut<Blocking>);
 Co<int> AwaitManyTimes(int times) {
   int sum = 0;
   for (int i = 0; i < times; ++i) {
-    const Number one = co_await Answer(1);
+    Number one = co_await Answer(1);
     sum += one.value_or(0);
   }
   co_return sum;
@@ -138,7 +138,7 @@ struct Change {
   bool recorded = false;
 };
 Co<Number> ChangeAndRecord(Change &change) {
-  const Number changed = co_await Blocking([&] {
+  Number changed = co_await Blocking([&] {
     change.changed = true;
     return 0;
   });
@@ -149,7 +149,7 @@ Co<Number> ChangeAndRecord(Change &change) {
   });
 }
 Co<Number> LookThenChange(Change &change) {
-  const Number looked = co_await Answer(0);
+  Number looked = co_await Answer(0);
   if (!looked.ok()) co_return looked;
   if (co_await IsCancelled()) co_return absl::CancelledError();
   co_return co_await Shielded(ChangeAndRecord(change));
@@ -171,7 +171,7 @@ TEST(CancelTest, IsSeenByACoroutineThatAsks) {
 TEST(CoTest, AnotherIoMayCarryACallOut) {
   FakeIo writer;
   FakeIo io;
-  const auto write = [&]() -> Co<Number> {
+  auto write = [&]() -> Co<Number> {
     co_return co_await Blocking(writer, [] { return 7; });
   };
   Request<Number> request(io, write());
@@ -189,7 +189,7 @@ TEST(CoTest, AnotherIoMayCarryACallOut) {
 template <typename T>
 void RunSomeWay(Choices &choices, FakeIo &io, Request<T> &request) {
   bool cancelled = false;
-  const auto maybe_cancel = [&] {
+  auto maybe_cancel = [&] {
     if (cancelled || choices.Pick(2) == 0) return;
     cancelled = true;
     request.Cancel();
@@ -222,8 +222,8 @@ TEST(ShieldedTest, AChangeIsRecordedWheneverTheRequestIsCancelled) {
 }
 
 TEST(ShieldedTest, StartsThoughTheRequestIsCancelled) {
-  const auto look_then_shield = []() -> Co<Number> {
-    const Number looked = co_await Answer(1);
+  auto look_then_shield = []() -> Co<Number> {
+    Number looked = co_await Answer(1);
     EXPECT_THAT(ErrnoOf(looked.status()), Eq(ECANCELED));
     co_return co_await Shielded(Answer(2));
   };
@@ -238,8 +238,8 @@ TEST(ShieldedTest, StartsThoughTheRequestIsCancelled) {
 
 // One task that `source` may cancel, and then another of the same coroutine.
 Co<std::tuple<Number, Number>> OneThenAnother(CancelSource &source) {
-  const Number one = co_await Cancellable(source, Answer(1));
-  const Number other = co_await Answer(2);
+  Number one = co_await Cancellable(source, Answer(1));
+  Number other = co_await Answer(2);
   co_return std::tuple(one, other);
 }
 
@@ -276,7 +276,7 @@ Generator<int> CountTo(int end, int broken) {
   int at = 0;
   while (true) {
     std::array<int, 3> buffer{};
-    const Number filled = co_await Blocking([&] {
+    Number filled = co_await Blocking([&] {
       if (at == broken) return -EIO;
       int count = 0;
       for (int &slot : buffer) {

@@ -69,7 +69,7 @@ class SyscallsTest : public ::testing::TestWithParam<Where> {
   // What `task` gives. One that may go on the ring has to, where there is one.
   template <typename T>
   T Run(Co<T> task, bool on_ring = true) {
-    const bool calls = GetParam() == Where::kCalls || !on_ring;
+    bool calls = GetParam() == Where::kCalls || !on_ring;
     Io &io = GetParam() == Where::kCalls ? static_cast<Io &>(calls_) : *ring_;
     Request<T> request(io, Co<T>(task.Release()));
     request.Start();
@@ -124,7 +124,7 @@ TEST_P(SyscallsTest, PwriteWritesAndTheSyncsSucceed) {
 }
 
 TEST_P(SyscallsTest, OpenatGivesADescriptorThatExecCloses) {
-  const auto opened = Run(syscalls::openat(dir_, "file", O_RDONLY));
+  auto opened = Run(syscalls::openat(dir_, "file", O_RDONLY));
   ASSERT_THAT(opened, IsOk());
   EXPECT_THAT(sys::fcntl<F_GETFD>(*opened), IsOkAndHolds(Eq(FD_CLOEXEC)));
   char byte = 0;
@@ -133,17 +133,17 @@ TEST_P(SyscallsTest, OpenatGivesADescriptorThatExecCloses) {
 }
 
 TEST_P(SyscallsTest, StatxFindsTheSizeByNameAndByDescriptor) {
-  const auto named = Run(syscalls::statx(dir_, "file", 0, STATX_SIZE));
+  auto named = Run(syscalls::statx(dir_, "file", 0, STATX_SIZE));
   ASSERT_THAT(named, IsOk());
   EXPECT_THAT(named->stx_size, Eq(5u));
-  const auto open = Run(syscalls::statx(file_, "", AT_EMPTY_PATH, STATX_SIZE));
+  auto open = Run(syscalls::statx(file_, "", AT_EMPTY_PATH, STATX_SIZE));
   ASSERT_THAT(open, IsOk());
   EXPECT_THAT(open->stx_size, Eq(5u));
 }
 
 TEST_P(SyscallsTest, Getdents64ListsAndNeverUsesTheRing) {
   alignas(8) std::array<char, 1024> entries = {};
-  const auto listed =
+  auto listed =
       Run(syscalls::getdents64(dir_, entries.data(), entries.size()), false);
   ASSERT_THAT(listed, IsOkAndHolds(Gt(0)));
   EXPECT_THAT(std::string(entries.data(), static_cast<size_t>(*listed)),
@@ -151,7 +151,7 @@ TEST_P(SyscallsTest, Getdents64ListsAndNeverUsesTheRing) {
 }
 
 TEST_P(SyscallsTest, NamesAreLinkedRenamedAndRemoved) {
-  const auto is_there = [&](std::string_view name) {
+  auto is_there = [&](std::string_view name) {
     return sys::fstatat(dir_, name, AT_SYMLINK_NOFOLLOW).ok();
   };
   EXPECT_THAT(Run(syscalls::linkat(dir_, "file", dir_, "link", 0)), IsOk());
