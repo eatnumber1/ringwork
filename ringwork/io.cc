@@ -8,6 +8,13 @@ namespace ringwork {
 
 Io::~Io() = default;
 
+std::optional<RingEntry> Operation::Entry() const {
+  if (!prepare_.has_value()) return std::nullopt;
+  RingEntry entry = {};
+  (*prepare_)(entry);
+  return entry;
+}
+
 void Operation::Finish(int result) {
   result_ = result;
   waiter_.resume();

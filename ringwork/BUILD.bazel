@@ -10,6 +10,8 @@ cc_library(
     deps = [
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
+        "@bedrock//bedrock:span_of",
+        "@liburing",
     ],
 )
 
@@ -24,6 +26,44 @@ cc_library(
         "@absl//absl/status",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:status",
+    ],
+)
+
+cc_library(
+    name = "ring",
+    srcs = ["ring.cc"],
+    hdrs = ["ring.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":io",
+        "@absl//absl/functional:any_invocable",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:fd_raw",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@liburing",
+    ],
+)
+
+cc_test(
+    name = "ring_test",
+    size = "small",
+    srcs = ["ring_test.cc"],
+    deps = [
+        ":co",
+        ":io",
+        ":ring",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:fd_raw",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@liburing",
     ],
 )
 

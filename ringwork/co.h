@@ -124,6 +124,33 @@ class [[nodiscard]] Blocking {
   absl::FunctionRef<int()> call_;
 };
 
+// `co_await OnRing(name, prepare, call)` is Blocking(call) for what io_uring
+// has an operation for: `prepare` writes the ring's entry (Operation says how),
+// and `call` does the same where there is no ring, or none that knows it. An
+// error says `name`, a literal.
+//
+// This is how another library adds operations of its own: whatever io_uring
+// has, IORING_OP_URING_CMD of a driver included, needs nothing in ringwork. One
+// that only a ring can do lets `call` answer -EOPNOTSUPP.
+class [[nodiscard]] OnRing {
+ public:
+  OnRing(const char *absl_nonnull name,
+         absl::FunctionRef<void(RingEntry &)> prepare,
+         absl::FunctionRef<int()> call)
+      : name_(name), prepare_(prepare), call_(call) {}
+  OnRing(const OnRing &) = delete;
+  OnRing &operator=(const OnRing &) = delete;
+
+  const char *absl_nonnull name() const { return name_; }
+  absl::FunctionRef<void(RingEntry &)> prepare() const { return prepare_; }
+  absl::FunctionRef<int()> call() const { return call_; }
+
+ private:
+  const char *absl_nonnull name_;
+  absl::FunctionRef<void(RingEntry &)> prepare_;
+  absl::FunctionRef<int()> call_;
+};
+
 // `co_await generator.Next()`.
 template <typename T>
 class [[nodiscard]] NextValue {
@@ -222,6 +249,10 @@ class OperationAwaiter {
  public:
   OperationAwaiter(absl::FunctionRef<int()> call, Scope &scope)
       : operation_(call), scope_(scope) {}
+  OperationAwaiter(const char *absl_nonnull name,
+                   absl::FunctionRef<void(RingEntry &)> prepare,
+                   absl::FunctionRef<int()> call, Scope &scope)
+      : name_(name), operation_(prepare, call), scope_(scope) {}
 
   bool await_ready() const { return scope_.cancelled(); }
   bool await_suspend(std::coroutine_handle<> waiter) {
@@ -234,11 +265,12 @@ class OperationAwaiter {
     }
     scope_.Remove(operation_);
     const int result = operation_.result();
-    if (result < 0) return bedrock::ErrnoToStatus(-result, "Blocking call");
+    if (result < 0) return bedrock::ErrnoToStatus(-result, name_);
     return result;
   }
 
  private:
+  const char *absl_nonnull name_ = "Blocking call";
   Operation operation_;
   Scope &scope_;
   bool submitted_ = false;
@@ -287,6 +319,10 @@ struct PromiseBase {
   }
   OperationAwaiter await_transform(Blocking blocking) const {
     return OperationAwaiter(blocking.call(), *scope);
+  }
+  OperationAwaiter await_transform(OnRing operation) const {
+    return OperationAwaiter(operation.name(), operation.prepare(),
+                            operation.call(), *scope);
   }
   ValueAwaiter await_transform(IsCancelled) const {
     return {.value = scope->cancelled()};
