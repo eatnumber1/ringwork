@@ -66,3 +66,153 @@ proof(
         "@googletest//:gtest",
     ],
 )
+
+# What co_proof_test.cc proves. crux keeps the paths apart, because the next
+# step of a coroutine is what a pointer to a function says.
+_PROOF_DEPS = [
+    "//ringwork:co",
+    "//ringwork:io",
+    "@absl//absl/base:nullability",
+    "@absl//absl/status",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
+    "@googletest//:gtest",
+]
+
+# The name, the test, what it reaches sometimes, and mistakes that it finds.
+_PROOFS = [
+    (
+        "shielded_at_the_look",
+        "ShieldedProof.CancelledAtTheLook",
+        ["!change.changed", "change.changed"],
+        [planted(
+            name = "no_shield",
+            src = "//ringwork:co.h",
+            check = "(io.in_flight() == 1) == (look >= 0)",
+            new = "scope_(parent, Scope::Reach::kWithParent), task_",
+            old = "scope_(parent, Scope::Reach::kShielded), task_",
+        )],
+    ),
+    (
+        "shielded_at_the_change",
+        "ShieldedProof.CancelledAtTheChange",
+        ["!change.changed", "change.changed"],
+        [planted(
+            name = "no_shield",
+            src = "//ringwork:co.h",
+            check = "!io.cancelled(0)",
+            new = "scope_(parent, Scope::Reach::kWithParent), task_",
+            old = "scope_(parent, Scope::Reach::kShielded), task_",
+        )],
+    ),
+    (
+        "shielded_never_cancelled",
+        "ShieldedProof.NeverCancelled",
+        ["!change.changed", "change.changed"],
+        [planted(
+            name = "misses_an_errno",
+            src = "//ringwork:co.h",
+            check = "(io.in_flight() == 1) == (look >= 0)",
+            new = "if (result < -1)",
+            old = "if (result < 0)",
+        ), planted(
+            name = "always_cancelled",
+            src = "//ringwork:co.h",
+            check = "change.recorded == change.changed",
+            new = "return {.value = true};",
+            old = "return {.value = scope->cancelled()};",
+        )],
+    ),
+    (
+        "when_all_first",
+        "WhenAllProof.FirstEndsFirst",
+        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [planted(
+            name = "error_cancels_nothing",
+            src = "//ringwork:co.h",
+            check = "io.cancelled(0) == other_cancelled",
+            new = "static_cast<void>(failed);",
+            old = "if (failed) scope_.Cancel();",
+        ), planted(
+            # Resuming before the other has ended reads a result that is not
+            # there, and crux refuses that before any check of ours.
+            name = "never_ends_after_an_error",
+            src = "//ringwork:co.h",
+            check = "request.result().has_value()",
+            new = "if (left_ > 0 || failed || !waiter_)",
+            old = "if (left_ > 0 || !waiter_)",
+        )],
+    ),
+    (
+        "when_all_second",
+        "WhenAllProof.SecondEndsFirst",
+        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [planted(
+            name = "error_cancels_nothing",
+            src = "//ringwork:co.h",
+            check = "io.cancelled(0) == other_cancelled",
+            new = "static_cast<void>(failed);",
+            old = "if (failed) scope_.Cancel();",
+        )],
+    ),
+    (
+        "when_all_first_cancelled",
+        "WhenAllProof.FirstEndsFirstCancelled",
+        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [planted(
+            name = "group_not_reached",
+            src = "//ringwork:io.cc",
+            check = "io.cancelled(0) && io.cancelled(1)",
+            library = "//ringwork:io",
+            new = "child->cancelled_ = true;",
+            old = "child->Cancel();",
+        )],
+    ),
+    (
+        "when_all_second_cancelled",
+        "WhenAllProof.SecondEndsFirstCancelled",
+        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [planted(
+            name = "group_not_reached",
+            src = "//ringwork:io.cc",
+            check = "io.cancelled(0) && io.cancelled(1)",
+            library = "//ringwork:io",
+            new = "child->cancelled_ = true;",
+            old = "child->Cancel();",
+        )],
+    ),
+    (
+        "generator",
+        "GeneratorProof.GivesWhatCameBeforeAnError",
+        ["want == 4", "want == -3"],
+        [planted(
+            name = "loses_the_error",
+            src = "//ringwork:co.h",
+            check = "request.result() == want",
+            new = "static_cast<void>(end);",
+            old = "status = std::move(end);",
+        )],
+    ),
+]
+
+cc_test(
+    name = "co_proof_test",
+    size = "small",
+    srcs = ["co_proof_test.cc"],
+    deps = _PROOF_DEPS + [":%s_named" % row[0] for row in _PROOFS] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+[proof(
+    name = name,
+    errnos = True,
+    plants = plants,
+    sometimes = sometimes,
+    source = "co_proof_test.cc",
+    strategy = "split-dfs",
+    test = test,
+    deps = _PROOF_DEPS,
+) for name, test, sometimes, plants in _PROOFS]
