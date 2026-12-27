@@ -18,6 +18,7 @@
 namespace co {
 
 class Io;
+class PoolIo;
 class Scope;
 
 // An entry of a ring that has 128-byte ones (IORING_SETUP_SQE128), as Ring's
@@ -68,6 +69,21 @@ class Operation {
   void Finish(int result);
 
   int result() const { return result_; }
+
+  // What a thread pool keeps of an operation that it has in flight, so that it
+  // allocates nothing. Nobody else touches it (ringwork/pool_lists.h).
+  struct InPool {
+    // The others of the list that it is in.
+    Operation *absl_nullable previous = nullptr;
+    Operation *absl_nullable next = nullptr;
+    // Whose it is.
+    PoolIo *absl_nullable io = nullptr;
+    // Whether it waits for a thread.
+    bool waits = false;
+    // What Finish is to be given, once there is an answer.
+    int result = 0;
+  };
+  InPool in_pool;
 
  private:
   friend class Scope;
