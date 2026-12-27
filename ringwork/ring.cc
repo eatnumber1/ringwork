@@ -18,7 +18,7 @@
 #include "bedrock/syscalls.h"
 #include "ringwork/io.h"
 
-namespace ringwork {
+namespace co {
 
 absl::StatusOr<std::unique_ptr<Ring>> Ring::Create(
     unsigned entries, Io &blocking, const bedrock::FileDescriptor &wake,
@@ -121,4 +121,4 @@ absl::Status Ring::RunOnce() {
   return absl::OkStatus();
 }
 
-}  // namespace ringwork
+}  // namespace co

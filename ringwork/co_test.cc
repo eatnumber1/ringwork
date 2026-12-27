@@ -20,7 +20,7 @@
 #include "ringwork/testonly/choices.h"
 #include "ringwork/testonly/fake_io.h"
 
-namespace ringwork {
+namespace co {
 namespace {
 
 using ::absl_testing::IsOk;
@@ -438,4 +438,4 @@ TEST(WhenAllTest, EndsInEveryOrderAndWheneverCancelled) {
 }
 
 }  // namespace
-}  // namespace ringwork
+}  // namespace co

@@ -6,7 +6,7 @@
 
 #include "ringwork/io.h"
 
-namespace ringwork {
+namespace co {
 
 std::optional<int> FakeIo::Submit(Operation &operation) {
   if (at_once_) return operation.Call();
@@ -35,4 +35,4 @@ void FakeIo::FinishWith(size_t index, int result) {
   Take(index).Finish(result);
 }
 
-}  // namespace ringwork
+}  // namespace co

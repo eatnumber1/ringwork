@@ -4,7 +4,7 @@
 #include <coroutine>
 #include <optional>
 
-namespace ringwork {
+namespace co {
 
 Io::~Io() = default;
 
@@ -74,4 +74,4 @@ void Scope::Remove(Operation &operation) {
   }
 }
 
-}  // namespace ringwork
+}  // namespace co

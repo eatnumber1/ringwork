@@ -23,7 +23,7 @@
 
 // A coroutine keeps a copy of each name it is given, because the kernel wants
 // it with a NUL at its end.
-namespace ringwork::co {
+namespace co::syscalls {
 namespace {
 
 using ::bedrock::DirFd;
@@ -228,4 +228,4 @@ Co<absl::Status> unlinkat(DirFd dirfd, std::string_view path, int flags) {
       .status();
 }
 
-}  // namespace ringwork::co
+}  // namespace co::syscalls

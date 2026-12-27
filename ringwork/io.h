@@ -15,7 +15,7 @@
 #include "absl/functional/function_ref.h"
 #include "bedrock/span_of.h"
 
-namespace ringwork {
+namespace co {
 
 class Io;
 class Scope;
@@ -136,6 +136,6 @@ class Scope {
   Scope *absl_nullable next_ = nullptr;
 };
 
-}  // namespace ringwork
+}  // namespace co
 
 #endif  // RINGWORK_IO_H_

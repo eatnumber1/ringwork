@@ -9,7 +9,7 @@
 #include "absl/base/nullability.h"
 #include "ringwork/io.h"
 
-namespace ringwork {
+namespace co {
 
 // An Io that finishes an operation when the test says so, in the order and with
 // the result that the test says.
@@ -42,6 +42,6 @@ class FakeIo final : public Io {
   bool at_once_ = false;
 };
 
-}  // namespace ringwork
+}  // namespace co
 
 #endif  // RINGWORK_TESTONLY_FAKE_IO_H_
