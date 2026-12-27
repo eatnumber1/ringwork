@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Where the operations of a thread pool are, from Submit to Finish. Nothing
-// here locks: the pool makes each call under a lock (ringwork/pool.h), so what
+// here locks: the pool makes each call under a lock (ringwork/pool.h), but for
+// those on the list that TakeAll gives, which only the Io's thread has. So what
 // its threads do is some sequence of these calls.
 // ringwork/proof/pool_lists_test.cc proves them.
 #ifndef RINGWORK_POOL_LISTS_H_
