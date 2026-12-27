@@ -84,6 +84,7 @@ constexpr bool kStaysPut =
     !std::move_constructible<T> && !std::is_move_assignable_v<T>;
 static_assert(kStaysPut<Co<int>>);
 static_assert(kStaysPut<ShieldedCo<int>>);
+static_assert(kStaysPut<CancellableCo<int>>);
 static_assert(kStaysPut<CoGroup<int, int>>);
 static_assert(kStaysPut<Blocking>);
 
@@ -233,6 +234,40 @@ TEST(ShieldedTest, StartsThoughTheRequestIsCancelled) {
   ASSERT_THAT(io.in_flight(), Eq(1));
   io.Finish(0);
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(2)));
+}
+
+// One task that `source` may cancel, and then another of the same coroutine.
+Co<std::tuple<Number, Number>> OneThenAnother(CancelSource &source) {
+  const Number one = co_await Cancellable(source, Answer(1));
+  const Number other = co_await Answer(2);
+  co_return std::tuple(one, other);
+}
+
+TEST(CancelSourceTest, DoesNothingAfterItsTask) {
+  FakeIo io;
+  CancelSource source;
+  {
+    Request<std::tuple<Number, Number>> request(io, OneThenAnother(source));
+    request.Start();
+    io.Finish(0);
+    source.Cancel();
+    EXPECT_FALSE(io.cancelled(0));
+    io.Finish(0);
+    EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
+  }
+  // The address sanitizer sees a use of the scope, which is gone.
+  source.Cancel();
+}
+
+TEST(CancelSourceTest, TheRequestCancelsItsTaskToo) {
+  FakeIo io;
+  CancelSource source;
+  Request<std::tuple<Number, Number>> request(io, OneThenAnother(source));
+  request.Start();
+  request.Cancel();
+  EXPECT_TRUE(io.cancelled(0));
+  io.FinishWith(0, -ECANCELED);
+  EXPECT_THAT(io.in_flight(), Eq(0));
 }
 
 // Reads as getdents64 is used: a buffer of numbers at a time, up to `end`, and

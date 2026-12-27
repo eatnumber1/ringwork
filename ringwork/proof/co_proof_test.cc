@@ -96,7 +96,7 @@ Co<Number> LookThenChange(Change &change) {
 }
 
 // When the request is cancelled. Not all of these come up in each proof.
-enum class Cancelled { kAtFirst, kAtSecond, kNever };
+enum class Cancelled { kBeforeStart, kAtFirst, kAtSecond, kNever };
 
 void ProveShielded(Cancelled when) {
   TwoAtATime io;
@@ -128,6 +128,45 @@ PROVED_TEST(ShieldedProof, CancelledAtTheChange) {
   ProveShielded(Cancelled::kAtSecond);
 }
 PROVED_TEST(ShieldedProof, NeverCancelled) { ProveShielded(Cancelled::kNever); }
+
+// One task that `source` cancels, and then another of the same coroutine. Which
+// succeeded: 1 for the one, 2 for the other.
+Co<uint32_t> OneThenAnother(CancelSource &source) {
+  const Number one = co_await Cancellable(source, Step());
+  const Number other = co_await Step();
+  co_return (one.ok() ? 1u : 0u) + (other.ok() ? 2u : 0u);
+}
+
+void ProveCancelSource(Cancelled when) {
+  TwoAtATime io;
+  CancelSource source;
+  const int one = AnyAnswer("one fails", "one");
+  const int other = AnyAnswer("other fails", "other");
+  Request<uint32_t> request(io, OneThenAnother(source));
+  if (when == Cancelled::kBeforeStart) source.Cancel();
+  request.Start();
+  if (when == Cancelled::kAtFirst) {
+    EXPECT_FALSE(io.cancelled(0));
+    source.Cancel();
+    EXPECT_TRUE(io.cancelled(0));
+    io.FinishWith(0, one);
+  }
+  // The other one is started, and nobody cancels it.
+  EXPECT_TRUE(io.in_flight() == 1);
+  EXPECT_FALSE(io.cancelled(0));
+  io.FinishWith(0, other);
+  const uint32_t want = (when == Cancelled::kAtFirst && one >= 0 ? 1u : 0u) +
+                        (other >= 0 ? 2u : 0u);
+  EXPECT_TRUE(request.result() == want);
+  SOMETIMES(want == 0);
+  SOMETIMES(want >= 2);
+}
+PROVED_TEST(CancelSourceProof, CancelledBeforeStart) {
+  ProveCancelSource(Cancelled::kBeforeStart);
+}
+PROVED_TEST(CancelSourceProof, CancelledInFlight) {
+  ProveCancelSource(Cancelled::kAtFirst);
+}
 
 // What the two gave: a value, or -errno.
 int AsAnswer(const Number &number) {
