@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <liburing.h>
 #include <liburing/io_uring.h>
+#include <linux/openat2.h>
+#include <linux/stat.h>
 #include <sys/types.h>
 
 #include <algorithm>
@@ -16,7 +18,9 @@
 
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
+#include "bedrock/blocking.h"
 #include "bedrock/fd.h"
 #include "bedrock/fd_raw.h"
 #include "bedrock/msan.h"
@@ -48,6 +52,17 @@ int Answer(const absl::StatusOr<Size> &size) {
 unsigned Count(size_t count) {
   constexpr size_t kMost = 0x7ffff000;
   return static_cast<unsigned>(std::min(count, kMost));
+}
+
+// Fails when a name on the way is not in memory, or on another mount.
+absl::StatusOr<struct statx> StatInMemory(DirFd dirfd, std::string_view path,
+                                          int flags, unsigned int mask) {
+  if (path.empty()) return bedrock::syscalls::statx(dirfd, path, flags, mask);
+  int follow = (flags & AT_SYMLINK_NOFOLLOW) != 0 ? O_NOFOLLOW : 0;
+  ASSIGN_OR_RETURN(FileDescriptor file, bedrock::syscalls::openat2(
+                                            dirfd, path, O_PATH | follow,
+                                            RESOLVE_CACHED | RESOLVE_NO_XDEV));
+  return bedrock::syscalls::statx(file, "", AT_EMPTY_PATH, mask);
 }
 
 }  // namespace
@@ -166,6 +181,24 @@ Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
       });
   if (!done.ok()) co_return done.status();
   co_return found;
+}
+
+Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,
+                                                   std::string_view path,
+                                                   int flags,
+                                                   unsigned int mask) {
+  std::string name(path);
+  // Other flags and fields may take a wait.
+  constexpr int kFlags = AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH | AT_NO_AUTOMOUNT;
+  constexpr unsigned int kMask = STATX_BASIC_STATS | STATX_BTIME;
+  if ((flags & ~kFlags) == 0 && (mask & ~kMask) == 0 &&
+      !co_await IsCancelled()) {
+    absl::StatusOr<struct statx> found = bedrock::BlockOnPurpose(
+        "RESOLVE_CACHED does not wait, and the inode is in memory",
+        [&] { return StatInMemory(dirfd, name, flags, mask); });
+    if (found.ok()) co_return found;
+  }
+  co_return co_await statx(dirfd, name, flags, mask);
 }
 
 Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd,

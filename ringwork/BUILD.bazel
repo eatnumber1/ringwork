@@ -124,7 +124,9 @@ cc_library(
         ":io",
         "@absl//absl/base:nullability",
         "@absl//absl/status",
+        "@absl//absl/status:status_macros",
         "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
         "@bedrock//bedrock:fd_raw",
         "@bedrock//bedrock:msan",
         "@bedrock//bedrock:status",
@@ -139,6 +141,25 @@ cc_library(
 blocking_calls_test(
     name = "blocking_calls_test",
     dep = ":syscalls",
+)
+
+cc_test(
+    name = "statx_from_memory_test",
+    size = "small",
+    srcs = ["statx_from_memory_test.cc"],
+    deps = [
+        ":co",
+        ":syscalls",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(

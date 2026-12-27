@@ -48,6 +48,22 @@ Co<absl::StatusOr<bedrock::FileDescriptor>> openat(bedrock::DirFd dirfd,
 Co<absl::StatusOr<struct statx>> statx(bedrock::DirFd dirfd,
                                        std::string_view path, int flags,
                                        unsigned int mask);
+// The same, but it tries first on this thread, without a wait: 1 us where the
+// ring takes 23, because the ring gives each statx to another thread. It goes
+// on the ring when the name or the inode is not in memory, and often for a
+// symlink that it follows: XFS reads each with a wait, and any file system may
+// have to update its access time.
+//
+// Only below a `dirfd` of a file system that answers from the inode it has in
+// memory, as ext4, XFS, btrfs and tmpfs do. NFS and FUSE may ask their server,
+// and an overlay asks the ones below it: use statx there. What is mounted below
+// `dirfd` goes on the ring by itself. An absolute `path` starts at the root and
+// not at `dirfd`, so there it is the root's file system that has to be such a
+// one, and nothing checks that.
+Co<absl::StatusOr<struct statx>> statx_from_memory(bedrock::DirFd dirfd,
+                                                   std::string_view path,
+                                                   int flags,
+                                                   unsigned int mask);
 // Never on the ring: io_uring has none.
 Co<absl::StatusOr<ssize_t>> getdents64(const bedrock::FileDescriptor &fd,
                                        void *absl_nonnull dirp, size_t count);
