@@ -46,6 +46,43 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "syscalls",
+    srcs = ["syscalls.cc"],
+    hdrs = ["syscalls.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":io",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:fd_raw",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@liburing",
+    ],
+)
+
+cc_test(
+    name = "syscalls_test",
+    size = "small",
+    srcs = ["syscalls_test.cc"],
+    deps = [
+        ":co",
+        ":io",
+        ":ring",
+        ":syscalls",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "ring_test",
     size = "small",

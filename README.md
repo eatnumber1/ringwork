@@ -25,6 +25,9 @@ Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
 | `OnRing` | Waits for any operation of io_uring. Another library adds its own with it, such as FUSE's commands |
 | `Request<T>` | Runs a coroutine for code that is not one |
 
+`ringwork/syscalls.h` has the system calls, with the names and arguments they
+have: `co_await co::pread(fd, buffer, size, offset)`.
+
 `ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
 running kernel cannot do goes to another `Io`.
 
