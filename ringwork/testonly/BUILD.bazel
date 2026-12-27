@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # For tests of code that is written with ringwork.
+load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 package(default_testonly = 1)
@@ -32,3 +33,5 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+style_findings_here()
