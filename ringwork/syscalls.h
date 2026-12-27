@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// System calls to co_await: `co_await co::pread(fd, buffer, size, offset)`.
+//
+// Each has the name, the arguments and the result of its namesake in
+// bedrock/syscalls.h. It goes on the ring where io_uring has the operation, and
+// where that may block otherwise; the comment names the ones that never go on
+// the ring. In a cancelled request each gives ECANCELED.
+//
+// None creates a file with a mode: that needs the caller's umask, which a ring
+// cannot have for one operation. Use Blocking, and set it on that thread.
+#ifndef RINGWORK_SYSCALLS_H_
+#define RINGWORK_SYSCALLS_H_
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+
+#include <cstddef>
+#include <string_view>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "bedrock/fd.h"
+#include "ringwork/co.h"
+
+namespace ringwork::co {
+
+Co<absl::StatusOr<size_t>> read(const bedrock::FileDescriptor &fd, void *buf,
+                                size_t count);
+Co<absl::StatusOr<size_t>> pread(const bedrock::FileDescriptor &fd, void *buf,
+                                 size_t count, off_t offset);
+Co<absl::StatusOr<size_t>> pwrite(const bedrock::FileDescriptor &fd,
+                                  const void *buf, size_t count, off_t offset);
+Co<absl::Status> fsync(const bedrock::FileDescriptor &fd);
+Co<absl::Status> fdatasync(const bedrock::FileDescriptor &fd);
+
+// EINVAL for O_CREAT and O_TMPFILE. O_CLOEXEC is always added.
+Co<absl::StatusOr<bedrock::FileDescriptor>> openat(bedrock::DirFd dirfd,
+                                                   std::string_view path,
+                                                   int flags);
+Co<absl::StatusOr<struct statx>> statx(bedrock::DirFd dirfd,
+                                       std::string_view path, int flags,
+                                       unsigned int mask);
+// Never on the ring: io_uring has none.
+Co<absl::StatusOr<ssize_t>> getdents64(const bedrock::FileDescriptor &fd,
+                                       void *dirp, size_t count);
+
+Co<absl::Status> linkat(bedrock::DirFd olddirfd, std::string_view oldpath,
+                        bedrock::DirFd newdirfd, std::string_view newpath,
+                        int flags);
+Co<absl::Status> symlinkat(std::string_view target, bedrock::DirFd newdirfd,
+                           std::string_view linkpath);
+Co<absl::Status> renameat2(bedrock::DirFd olddirfd, std::string_view oldpath,
+                           bedrock::DirFd newdirfd, std::string_view newpath,
+                           unsigned int flags);
+Co<absl::Status> unlinkat(bedrock::DirFd dirfd, std::string_view path,
+                          int flags);
+
+}  // namespace ringwork::co
+
+#endif  // RINGWORK_SYSCALLS_H_
