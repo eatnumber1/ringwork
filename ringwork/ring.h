@@ -41,6 +41,8 @@ class Ring : public Io {
 
   std::optional<int> Submit(Operation &operation) override;
   void Cancel(Operation &operation) override;
+  // That of `blocking`, so `on_wake` has it finish what is answered.
+  Inbox &inbox() override { return blocking_.inbox(); }
 
   // Submits all that was started, waits until something has finished or `wake`
   // is written, and runs the coroutines that waited for what has finished. It

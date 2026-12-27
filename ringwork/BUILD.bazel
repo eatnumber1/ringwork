@@ -237,16 +237,68 @@ cc_library(
 )
 
 cc_library(
-    name = "pool",
-    srcs = ["pool.cc"],
-    hdrs = ["pool.h"],
+    name = "inbox",
+    srcs = ["inbox.cc"],
+    hdrs = ["inbox.h"],
     visibility = ["//visibility:public"],
     deps = [
         ":io",
         ":pool_lists",
         "@absl//absl/base:core_headers",
-        "@absl//absl/base:nullability",
         "@absl//absl/functional:any_invocable",
+        "@absl//absl/synchronization",
+    ],
+)
+
+cc_library(
+    name = "event",
+    srcs = ["event.cc"],
+    hdrs = ["event.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":inbox",
+        ":io",
+        ":pool_lists",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking",
+    ],
+)
+
+cc_test(
+    name = "event_test",
+    size = "small",
+    srcs = ["event_test.cc"],
+    deps = [
+        ":co",
+        ":event",
+        ":inbox",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:thread",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "pool",
+    srcs = ["pool.cc"],
+    hdrs = ["pool.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":inbox",
+        ":io",
+        ":pool_lists",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/base:nullability",
         "@absl//absl/memory",
         "@absl//absl/status",
         "@absl//absl/status:statusor",
@@ -264,6 +316,7 @@ cc_test(
     srcs = ["pool_test.cc"],
     deps = [
         ":co",
+        ":inbox",
         ":pool",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
@@ -287,12 +340,15 @@ cc_test(
     tags = ["no-remote-exec"],
     deps = [
         ":co",
+        ":event",
+        ":inbox",
         ":pool",
         ":ring",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock:thread",
         "@bedrock//bedrock/testonly:assert_ok_and_assign",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

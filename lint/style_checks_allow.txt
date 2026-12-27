@@ -20,7 +20,6 @@ ringwork/co.h|<file scope>|nested_dcfs_namespace|3
 ringwork/co.h|<file scope>|readability-identifier-naming|2
 ringwork/co.h|OnRing|char_pointer_string|1
 ringwork/co.h|OperationAwaiter|char_pointer_string|1
-ringwork/co.h|await_ready|readability-convert-member-functions-to-static|1
 ringwork/co.h|await_resume|bugprone-unchecked-optional-access|1
 ringwork/co.h|await_suspend|bugprone-unchecked-optional-access|1
 ringwork/co.h|await_transform|modernize-return-braced-init-list|2

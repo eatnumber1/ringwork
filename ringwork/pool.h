@@ -6,8 +6,8 @@
 //                    ThreadPool::Create({.name = "blocking", .threads = 16}));
 //
 //   // On each thread that runs coroutines:
-//   PoolIo io(*pool, [&] { ... make this thread call io.FinishAnswered() ...
-//   });
+//   Inbox inbox([&] { ... make this thread call inbox.FinishAnswered() ... });
+//   PoolIo io(*pool, inbox);
 #ifndef RINGWORK_POOL_H_
 #define RINGWORK_POOL_H_
 
@@ -19,23 +19,14 @@
 
 #include "absl/base/nullability.h"
 #include "absl/base/thread_annotations.h"
-#include "absl/functional/any_invocable.h"
 #include "absl/status/statusor.h"
 #include "absl/synchronization/mutex.h"
 #include "bedrock/thread.h"
+#include "ringwork/inbox.h"
 #include "ringwork/io.h"
 #include "ringwork/pool_lists.h"
 
 namespace co {
-
-// clang's -Wthread-safety-negative reads `!mutex_` in an annotation through an
-// operator! that answers the mutex itself, which absl::Mutex lacks (clang's
-// thread safety analysis documentation, "Negative capabilities").
-inline const absl::Mutex &operator!(const absl::Mutex &mutex) {
-  // The analysis wants the mutex itself back, not a copy.
-  // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
-  return mutex;
-}
 
 // The threads. Any number of PoolIo share them, each on a thread of its own.
 //
@@ -90,36 +81,18 @@ class ThreadPool {
 // its call never runs. One that has begun runs to its end.
 class PoolIo final : public Io {
  public:
-  // `wake` makes the thread of this Io call FinishAnswered, by an eventfd(2)
-  // for example. It is called for each answer that finds no other untaken: on
-  // a thread of the pool, or in Cancel. It must not block, and must not call
-  // this Io or its pool.
-  PoolIo(ThreadPool &pool, absl::AnyInvocable<void()> wake);
+  // `inbox` is of the same thread, and gets the answers.
+  PoolIo(ThreadPool &pool, Inbox &inbox) : pool_(pool), inbox_(inbox) {}
   // Nothing is in flight by now.
   ~PoolIo() override = default;
 
   std::optional<int> Submit(Operation &operation) override;
-  void Cancel(Operation &operation) override
-      ABSL_EXCLUSIVE_LOCKS_REQUIRED(!mutex_);
-
-  // Finishes every operation that has an answer, and so runs coroutines. An
-  // answer that comes meanwhile is left for another call, with a wake of its
-  // own. Not from a coroutine.
-  void FinishAnswered() ABSL_EXCLUSIVE_LOCKS_REQUIRED(!mutex_);
+  void Cancel(Operation &operation) override;
+  Inbox &inbox() override { return inbox_; }
 
  private:
-  friend class ThreadPool;
-
-  void Answer(Operation &operation, int result)
-      ABSL_EXCLUSIVE_LOCKS_REQUIRED(!mutex_);
-  OperationList TakeAnswered() ABSL_EXCLUSIVE_LOCKS_REQUIRED(!mutex_);
-
   ThreadPool &pool_;
-  absl::Mutex mutex_;
-  AnsweredOperations answered_ ABSL_GUARDED_BY(mutex_);
-  // Called under the lock: whoever takes the last answer, and may then destroy
-  // this, cannot do so before the call has returned.
-  absl::AnyInvocable<void()> wake_ ABSL_GUARDED_BY(mutex_);
+  Inbox &inbox_;
 };
 
 }  // namespace co

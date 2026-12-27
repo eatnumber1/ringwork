@@ -44,6 +44,9 @@ class TwoAtATime final : public Io {
     }
   }
 
+  // Nothing here is answered by another thread.
+  Inbox &inbox() override { __builtin_trap(); }
+
   size_t in_flight() const { return in_flight_; }
   bool cancelled(size_t index) const { return entries_.at(index).cancelled; }
   void FinishWith(size_t index, int result) {

@@ -27,6 +27,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
+#include "ringwork/inbox.h"
 
 namespace co {
 namespace {
@@ -45,9 +46,11 @@ using Number = absl::StatusOr<int>;
 class Woken {
  public:
   Woken(ThreadPool &pool, bedrock::FileDescriptor answered)
-      : answered_(std::move(answered)), io_(pool, [this] {
+      : answered_(std::move(answered)),
+        inbox_([this] {
           EXPECT_THAT(bedrock::syscalls::eventfd_write(answered_, 1), IsOk());
-        }) {}
+        }),
+        io_(pool, inbox_) {}
 
   PoolIo &io() { return io_; }
 
@@ -57,7 +60,7 @@ class Woken {
                 IsOkAndHolds(POLLIN));
     EXPECT_THAT(bedrock::syscalls::eventfd_read(answered_),
                 IsOkAndHolds(Ge(uint64_t{1})));
-    io_.FinishAnswered();
+    inbox_.FinishAnswered();
   }
 
   template <typename T>
@@ -68,6 +71,7 @@ class Woken {
 
  private:
   bedrock::FileDescriptor answered_;
+  Inbox inbox_;
   PoolIo io_;
 };
 

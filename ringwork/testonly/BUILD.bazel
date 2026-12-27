@@ -11,8 +11,10 @@ cc_library(
     hdrs = ["fake_io.h"],
     visibility = ["//visibility:public"],
     deps = [
+        "//ringwork:inbox",
         "//ringwork:io",
         "@absl//absl/base:nullability",
+        "@absl//absl/functional:any_invocable",
     ],
 )
 

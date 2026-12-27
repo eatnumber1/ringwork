@@ -37,6 +37,10 @@ running kernel cannot do goes to another `Io`.
 own umask, and `PoolIo`, through which one thread uses them. A call runs on a
 thread of the pool, and its coroutine goes on where it was.
 
+`ringwork/event.h` has `Event`, for what one request does and others wait for, on
+any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the events
+get their answers back to the thread that waits.
+
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results that
 the test says, and `Choices`, which goes through every such order.
