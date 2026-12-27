@@ -235,20 +235,6 @@ TEST(ShieldedTest, StartsThoughTheRequestIsCancelled) {
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(2)));
 }
 
-TEST(ShieldedTest, AsksForNoEarlyEnd) {
-  FakeIo io;
-  Change change;
-  Request<Number> request(io, LookThenChange(change));
-  request.Start();
-  io.Finish(0);
-  ASSERT_THAT(io.in_flight(), Eq(1));
-  request.Cancel();
-  EXPECT_FALSE(io.cancelled(0));
-  io.Finish(0);
-  io.Finish(0);
-  EXPECT_THAT(request.result(), Optional(IsOk()));
-}
-
 // Reads as getdents64 is used: a buffer of numbers at a time, up to `end`, and
 // EIO for the buffer that begins at `broken`.
 Generator<int> CountTo(int end, int broken) {
@@ -354,18 +340,6 @@ TEST(WhenAllTest, RunsTheTasksSideBySide) {
   EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
 }
 
-TEST(WhenAllTest, IsCancelledWithTheRequest) {
-  FakeIo io;
-  Request<std::tuple<Number, Number>> request(io, Both(1, 2));
-  request.Start();
-  request.Cancel();
-  ASSERT_THAT(io.in_flight(), Eq(2));
-  EXPECT_TRUE(io.cancelled(0));
-  EXPECT_TRUE(io.cancelled(1));
-  io.Finish(0);
-  io.Finish(0);
-}
-
 TEST(WhenAllTest, StartsNothingInACancelledRequest) {
   FakeIo io;
   Request<std::tuple<Number, Number>> request(io, Both(1, 2));
@@ -375,21 +349,6 @@ TEST(WhenAllTest, StartsNothingInACancelledRequest) {
   ASSERT_TRUE(request.result().has_value());
   EXPECT_THAT(ErrnoOf(std::get<0>(*request.result()).status()), Eq(ECANCELED));
   EXPECT_THAT(ErrnoOf(std::get<1>(*request.result()).status()), Eq(ECANCELED));
-}
-
-TEST(WhenAllTest, AnErrorCancelsTheOthersAndStillWaits) {
-  FakeIo io;
-  Request<std::tuple<Number, Number>> request(io, Both(-EIO, 2));
-  request.Start();
-  io.Finish(0);
-  ASSERT_THAT(io.in_flight(), Eq(1));
-  EXPECT_TRUE(io.cancelled(0));
-  EXPECT_THAT(request.result(), Eq(std::nullopt));
-  io.Finish(0);
-  ASSERT_TRUE(request.result().has_value());
-  EXPECT_THAT(ErrnoOf(std::get<0>(*request.result()).status()), Eq(EIO));
-  // It was too late to stop, so its answer counts.
-  EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
 }
 
 TEST(WhenAllTest, AnErrorStartsNoOther) {

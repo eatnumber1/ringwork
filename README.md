@@ -41,6 +41,11 @@ thread of the pool, and its coroutine goes on where it was.
 (`ringwork/testonly`), which finishes them in the order and with the results that
 the test says, and `Choices`, which goes through every such order.
 
+`ringwork/proof` proves `Shielded`, `WhenAll` and `Generator` for every answer of
+the kernel, with crux-llvm and
+[bedrock's proof rules](https://github.com/eatnumber1/bedrock#proofs). Each proof
+fixes the order of the answers and the moment of a cancellation.
+
 A cancellation asks for an early end and never drops anything: the kernel may
 still write to a buffer, so each operation is waited for.
 
