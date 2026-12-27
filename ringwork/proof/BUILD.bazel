@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Tests that are proofs as well: gtest runs a body on a grid of values, and
+# crux-llvm for every value. A package apart, because all that the proofs build
+# is testonly.
+load("@bedrock//bedrock/proof:proved_test.bzl", "planted", "proof")
+load("@rules_cc//cc:defs.bzl", "cc_test")
+
+package(default_testonly = 1)
+
+# The test, and the proof of the same file.
+cc_test(
+    name = "pool_lists_test",
+    size = "small",
+    srcs = ["pool_lists_test.cc"],
+    deps = [
+        ":pool_lists_named",
+        "//ringwork:io",
+        "//ringwork:pool_lists",
+        "@absl//absl/base:nullability",
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+proof(
+    name = "pool_lists",
+    plants = [
+        planted(
+            name = "last_kept",
+            src = "//ringwork:pool_lists.cc",
+            check = "Linked(expected_waiting)",
+            library = "//ringwork:pool_lists",
+            new = "last_ = next;",
+            old = "last_ = previous;",
+        ),
+        planted(
+            name = "always_wakes",
+            src = "//ringwork:pool_lists.cc",
+            check = "wake == expected_answered.size == 0",
+            library = "//ringwork:pool_lists",
+            new = "return true || is_first;",
+            old = "return is_first;",
+        ),
+        planted(
+            name = "withdrawn_twice",
+            src = "//ringwork:pool_lists.cc",
+            check = "marked == expected_waiting.size",
+            library = "//ringwork:pool_lists",
+            new = "operation->in_pool.waits = true;",
+            old = "operation->in_pool.waits = false;",
+        ),
+    ],
+    sometimes = [
+        "expected_waiting.size == 2",
+        "withdrawn",
+        "expected_answered.size == 3",
+    ],
+    source = "pool_lists_test.cc",
+    test = "PoolListsTest.AStepFromAnyStateLeavesTheOthersInOrder",
+    deps = [
+        "//ringwork:io",
+        "//ringwork:pool_lists",
+        "@absl//absl/base:nullability",
+        "@googletest//:gtest",
+    ],
+)

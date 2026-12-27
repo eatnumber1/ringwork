@@ -108,3 +108,6 @@ build:sanitize --copt=-g
 build:sanitize --copt=-fno-omit-frame-pointer
 build:sanitize --linkopt=-fsanitize=address,undefined
 build:sanitize --linkopt=-fsanitize-link-c++-runtime
+# bedrock leaves its proofs out of a build with this flag: crux can't read
+# instrumented code. The plain build has them.
+build:sanitize --@bedrock//tools/build_settings:sanitizer=asan
