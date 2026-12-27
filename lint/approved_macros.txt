@@ -1,1 +1,3 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+CO_RETURN_IF_ERROR|exempt|2026-12-27|ends the coroutine that it is in, which streams a message onto the builder|russ, 2026-12-27, on a decision card asking "Approve two new macros, CO_RETURN_IF_ERROR and CO_ASSIGN_OR_RETURN, for coroutines?": chose "Approve both, with these names"
+CO_ASSIGN_OR_RETURN|exempt|2026-12-27|declares a name in its caller's scope and ends the coroutine on an error|russ, 2026-12-27, on a decision card asking "Approve two new macros, CO_RETURN_IF_ERROR and CO_ASSIGN_OR_RETURN, for coroutines?": chose "Approve both, with these names"

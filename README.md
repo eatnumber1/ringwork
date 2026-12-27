@@ -30,6 +30,9 @@ Everything is in the namespace `co`.
 `ringwork/syscalls.h` has the system calls, with the names and arguments they
 have: `co_await co::syscalls::pread(fd, buffer, size, offset)`.
 
+`ringwork/status_macros.h` has `CO_RETURN_IF_ERROR` and `CO_ASSIGN_OR_RETURN`,
+because Abseil's macros say `return`, which a coroutine cannot.
+
 `ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
 running kernel cannot do goes to another `Io`.
 

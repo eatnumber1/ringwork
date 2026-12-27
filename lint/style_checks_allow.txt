@@ -33,7 +33,6 @@ ringwork/co_test.cc|<file scope>|capturing_mutating_lambda|1
 ringwork/co_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/co_test.cc|<file scope>|failure_dropped|1
 ringwork/co_test.cc|AfterAGroup|const_local_value|1
-ringwork/co_test.cc|CountTo|readability-function-cognitive-complexity|17
 ringwork/co_test.cc|LengthOf|failure_dropped|1
 ringwork/co_test.cc|LengthOfTemporary|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/co_test.cc|RunSomeWay|capturing_mutating_lambda|1
