@@ -21,7 +21,7 @@ Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
 | `WhenAll` | Runs tasks side by side. An error of one cancels the others, and it waits for all |
 | `Shielded` | Runs a task to its end though the request is cancelled |
 | `IsCancelled` | Whether the request is cancelled. An operation of a cancelled request gives `ECANCELED` without being asked |
-| `Blocking` | Waits for a call that may block |
+| `Blocking` | Waits for a call that may block, on the request's `Io` or on one that it names |
 | `OnRing` | Waits for any operation of io_uring. Another library adds its own with it, such as FUSE's commands |
 | `Request<T>` | Runs a coroutine for code that is not one |
 
