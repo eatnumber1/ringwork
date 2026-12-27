@@ -167,6 +167,22 @@ TEST(CancelTest, IsSeenByACoroutineThatAsks) {
   EXPECT_TRUE(absl::IsCancelled(request.result()->status()));
 }
 
+TEST(CoTest, AnotherIoMayCarryACallOut) {
+  FakeIo writer;
+  FakeIo io;
+  const auto write = [&]() -> Co<Number> {
+    co_return co_await Blocking(writer, [] { return 7; });
+  };
+  Request<Number> request(io, write());
+  request.Start();
+  EXPECT_THAT(io.in_flight(), Eq(0));
+  ASSERT_THAT(writer.in_flight(), Eq(1));
+  request.Cancel();
+  EXPECT_TRUE(writer.cancelled(0));
+  writer.Finish(0);
+  EXPECT_THAT(request.result(), Optional(IsOkAndHolds(7)));
+}
+
 // Runs `request` with every order of its operations and a cancellation at any
 // one point or none.
 template <typename T>

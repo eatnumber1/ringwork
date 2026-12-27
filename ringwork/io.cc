@@ -44,7 +44,7 @@ void Scope::Cancel() {
   cancelled_ = true;
   for (Operation *operation = operations_; operation != nullptr;
        operation = operation->next_) {
-    io_.Cancel(*operation);
+    operation->io_->Cancel(*operation);
   }
   for (Scope *child = children_; child != nullptr; child = child->next_) {
     if (child->reach_ == Reach::kWithParent) child->Cancel();
@@ -53,10 +53,11 @@ void Scope::Cancel() {
 
 bool Scope::Submit(Operation &operation, std::coroutine_handle<> waiter) {
   operation.waiter_ = waiter;
+  if (operation.io_ == nullptr) operation.io_ = &io_;
   operation.next_ = operations_;
   if (operations_ != nullptr) operations_->previous_ = &operation;
   operations_ = &operation;
-  const std::optional<int> answer = io_.Submit(operation);
+  const std::optional<int> answer = operation.io_->Submit(operation);
   if (!answer.has_value()) return true;
   operation.result_ = *answer;
   return false;

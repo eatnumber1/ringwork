@@ -112,15 +112,22 @@ CoGroup<T...> WhenAll(Co<T>... tasks) {
 // `co_await Blocking(call)` carries `call` out where it may block, and gives
 // its value, or the errno that it answered as -errno. In a cancelled scope it
 // gives ECANCELED and `call` never runs.
+//
+// `co_await Blocking(io, call)` has `io` carry it out, and not the request's
+// Io: for work that has a thread of its own, such as the one writer of a
+// database. `io` is called on this thread, and finishes the operation on it.
 class [[nodiscard]] Blocking {
  public:
   explicit Blocking(absl::FunctionRef<int()> call) : call_(call) {}
+  Blocking(Io &io, absl::FunctionRef<int()> call) : io_(&io), call_(call) {}
   Blocking(const Blocking &) = delete;
   Blocking &operator=(const Blocking &) = delete;
 
+  Io *absl_nullable io() const { return io_; }
   absl::FunctionRef<int()> call() const { return call_; }
 
  private:
+  Io *absl_nullable io_ = nullptr;
   absl::FunctionRef<int()> call_;
 };
 
@@ -247,8 +254,11 @@ class Join {
 
 class OperationAwaiter {
  public:
-  OperationAwaiter(absl::FunctionRef<int()> call, Scope &scope)
-      : operation_(call), scope_(scope) {}
+  OperationAwaiter(Io *absl_nullable io, absl::FunctionRef<int()> call,
+                   Scope &scope)
+      : operation_(call), scope_(scope) {
+    if (io != nullptr) operation_.SetIo(*io);
+  }
   OperationAwaiter(const char *absl_nonnull name,
                    absl::FunctionRef<void(RingEntry &)> prepare,
                    absl::FunctionRef<int()> call, Scope &scope)
@@ -318,7 +328,7 @@ struct PromiseBase {
     return NextAwaiter<T>(next.handle(), *scope);
   }
   OperationAwaiter await_transform(Blocking blocking) const {
-    return OperationAwaiter(blocking.call(), *scope);
+    return OperationAwaiter(blocking.io(), blocking.call(), *scope);
   }
   OperationAwaiter await_transform(OnRing operation) const {
     return OperationAwaiter(operation.name(), operation.prepare(),

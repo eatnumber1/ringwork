@@ -17,6 +17,7 @@
 
 namespace ringwork {
 
+class Io;
 class Scope;
 
 // An entry of a ring that has 128-byte ones (IORING_SETUP_SQE128), as Ring's
@@ -49,6 +50,9 @@ class Operation {
   Operation(const Operation &) = delete;
   Operation &operator=(const Operation &) = delete;
 
+  // Has `io` carry it out, and not its request's Io. Before it is started.
+  void SetIo(Io &io) { io_ = &io; }
+
   // Carries it out. For an Io, on a thread that may block.
   int Call() const { return call_(); }
 
@@ -66,6 +70,8 @@ class Operation {
 
   std::optional<absl::FunctionRef<void(RingEntry &)>> prepare_;
   absl::FunctionRef<int()> call_;
+  // Null for its request's.
+  Io *absl_nullable io_ = nullptr;
   int result_ = 0;
   std::coroutine_handle<> waiter_;
   // The other operations of its scope.
@@ -74,7 +80,8 @@ class Operation {
 };
 
 // Carries operations out. Every method is called on one thread, and that is
-// where it calls Finish.
+// where it calls Finish. It may do the work on another thread, and then has a
+// way to reach this one, such as the eventfd of a Ring.
 class Io {
  public:
   Io() = default;
