@@ -60,7 +60,8 @@ deepens the stack where nothing is optimized.
 ## Building
 
 `bazel test //...`, and with `--config=sanitize` for the address and
-undefined-behaviour sanitizers. With `--config=remote` it is done on BuildBuddy, whose key is
+undefined-behaviour sanitizers, and with `--config=tsan` for the thread
+sanitizer. With `--config=remote` it is done on BuildBuddy, whose key is
 in your `~/.bazelrc` ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on
 your machine.
 
