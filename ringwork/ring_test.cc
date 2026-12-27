@@ -9,8 +9,11 @@
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <tuple>
@@ -35,6 +38,8 @@ using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::testing::Each;
 using ::testing::Eq;
+using ::testing::HasSubstr;
+using ::testing::Not;
 using ::testing::Optional;
 
 using Number = absl::StatusOr<int>;
@@ -210,6 +215,18 @@ TEST(RingEntryTest, ACommandFillsTheEntryToItsEnd) {
   EXPECT_THAT(entry.rest, Each(Eq(std::byte{0xff})));
   EXPECT_THAT(entry.sqe.cmd[0], Eq(0xff));
   EXPECT_THAT(entry.sqe.splice_fd_in, Eq(0));
+}
+
+// A mapping left behind keeps the ring alive, and with it a FUSE connection
+// whose commands are on it. liburing 2.5 left one of a ring like ours.
+TEST_F(RingTest, LeavesNothingMappedAtItsEnd) {
+  const auto mapped = [] {
+    std::ifstream maps("/proc/self/maps");
+    return std::string(std::istreambuf_iterator<char>(maps), {});
+  };
+  EXPECT_THAT(mapped(), HasSubstr("[io_uring]"));
+  ring_ = nullptr;
+  EXPECT_THAT(mapped(), Not(HasSubstr("[io_uring]")));
 }
 
 TEST(RingCreateTest, GivesTheErrnoForARingWithoutRoom) {
