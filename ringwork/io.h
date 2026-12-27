@@ -59,8 +59,12 @@ class Operation {
   // The entry of a ring for it, if it has one.
   std::optional<RingEntry> Entry() const;
 
-  // Hands `result` to the coroutine that waits, and runs it until it waits
-  // again. The operation may be gone when this returns.
+  // One answer of an operation that has more to come, and so still uses its
+  // buffers. The first is what the coroutine gets.
+  void AnswerEarly(int result);
+
+  // Hands `result`, or an earlier answer, to the coroutine that waits, and runs
+  // it until it waits again. The operation may be gone when this returns.
   void Finish(int result);
 
   int result() const { return result_; }
@@ -73,6 +77,7 @@ class Operation {
   // Null for its request's.
   Io *absl_nullable io_ = nullptr;
   int result_ = 0;
+  bool answered_early_ = false;
   std::coroutine_handle<> waiter_;
   // The other operations of its scope.
   Operation *absl_nullable previous_ = nullptr;

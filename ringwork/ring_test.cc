@@ -3,6 +3,7 @@
 
 #include <fcntl.h>
 #include <liburing.h>
+#include <poll.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -207,6 +208,29 @@ TEST_F(RingTest, CarriesACommandOfADriver) {
   request.Start();
   RunToEnd(request);
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(0)));
+}
+
+// A poll that goes on after each answer has two before the coroutine is
+// resumed.
+TEST_F(RingTest, FinishesAtTheLastAnswerWithTheFirst) {
+  const auto poll = [&]() -> Co<Number> {
+    co_return co_await OnRing(
+        "poll",
+        [&](RingEntry &entry) {
+          io_uring_prep_poll_multishot(&entry.sqe, pipe_[0], POLLIN);
+        },
+        [] { return kCalled; });
+  };
+  Request<Number> request(*ring_, poll());
+  request.Start();
+  for (int answer = 0; answer < 2; ++answer) {
+    Write("x");
+    ASSERT_THAT(ring_->RunOnce(), IsOk());
+    ASSERT_THAT(request.result(), Eq(std::nullopt));
+  }
+  request.Cancel();
+  RunToEnd(request);
+  EXPECT_THAT(request.result(), Optional(IsOkAndHolds(Eq(POLLIN))));
 }
 
 TEST(RingEntryTest, ACommandFillsTheEntryToItsEnd) {
