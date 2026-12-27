@@ -138,7 +138,9 @@ class [[nodiscard]] Blocking {
 //
 // This is how another library adds operations of its own: whatever io_uring
 // has, IORING_OP_URING_CMD of a driver included, needs nothing in ringwork. One
-// that only a ring can do lets `call` answer -EOPNOTSUPP.
+// that only a ring can do lets `call` answer -EOPNOTSUPP. One that answers more
+// than once (IORING_CQE_F_MORE) ends at its last answer and gives its first:
+// right for IORING_OP_SEND_ZC, while a multishot one ends only when cancelled.
 class [[nodiscard]] OnRing {
  public:
   OnRing(const char *absl_nonnull name,

@@ -105,6 +105,7 @@ absl::Status Ring::RunOnce() {
   while (io_uring_peek_cqe(&*ring_, &completion) == 0) {
     void *const data = io_uring_cqe_get_data(completion);
     const int result = completion->res;
+    const bool more = (completion->flags & IORING_CQE_F_MORE) != 0;
     // First, because a coroutine may start or end anything.
     io_uring_cqe_seen(&*ring_, completion);
     if (data == this) {
@@ -115,7 +116,12 @@ absl::Status Ring::RunOnce() {
       WatchWake();
       on_wake_();
     } else if (data != nullptr) {
-      static_cast<Operation *>(data)->Finish(result);
+      auto &operation = *static_cast<Operation *>(data);
+      if (more) {
+        operation.AnswerEarly(result);
+      } else {
+        operation.Finish(result);
+      }
     }
   }
   return absl::OkStatus();

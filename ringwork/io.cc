@@ -15,8 +15,13 @@ std::optional<RingEntry> Operation::Entry() const {
   return entry;
 }
 
+void Operation::AnswerEarly(int result) {
+  if (!answered_early_) result_ = result;
+  answered_early_ = true;
+}
+
 void Operation::Finish(int result) {
-  result_ = result;
+  if (!answered_early_) result_ = result;
   waiter_.resume();
 }
 
