@@ -124,6 +124,30 @@ _PROOFS = [
         )],
     ),
     (
+        "cancel_source_before_start",
+        "CancelSourceProof.CancelledBeforeStart",
+        ["want == 0", "want >= 2"],
+        [planted(
+            name = "starts_anyway",
+            src = "//ringwork:co.h",
+            check = "request.result() == want",
+            new = "",
+            old = "if (source_.cancelled_) scope_.Cancel();",
+        )],
+    ),
+    (
+        "cancel_source_in_flight",
+        "CancelSourceProof.CancelledInFlight",
+        ["want == 0", "want >= 2"],
+        [planted(
+            name = "does_not_reach_it",
+            src = "//ringwork:co.h",
+            check = "io.cancelled(0)",
+            new = "",
+            old = "source_.scope_ = &scope_;",
+        )],
+    ),
+    (
         "when_all_first",
         "WhenAllProof.FirstEndsFirst",
         ["early < 0 && late < 0", "early >= 0 && late >= 0"],
