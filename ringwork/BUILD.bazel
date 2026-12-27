@@ -2,9 +2,13 @@
 # Coroutines whose operations finish on a ring, or wherever an Io sends them.
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# The proofs copy it with a mistake planted.
+# The proofs copy them with a mistake planted.
 exports_files(
-    ["pool_lists.cc"],
+    [
+        "co.h",
+        "io.cc",
+        "pool_lists.cc",
+    ],
     visibility = ["//ringwork/proof:__pkg__"],
 )
 

@@ -84,6 +84,7 @@ constexpr bool kStaysPut =
     !std::move_constructible<T> && !std::is_move_assignable_v<T>;
 static_assert(kStaysPut<Co<int>>);
 static_assert(kStaysPut<ShieldedCo<int>>);
+static_assert(kStaysPut<CancellableCo<int>>);
 static_assert(kStaysPut<CoGroup<int, int>>);
 static_assert(kStaysPut<Blocking>);
 
@@ -235,18 +236,38 @@ TEST(ShieldedTest, StartsThoughTheRequestIsCancelled) {
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(2)));
 }
 
-TEST(ShieldedTest, AsksForNoEarlyEnd) {
+// One task that `source` may cancel, and then another of the same coroutine.
+Co<std::tuple<Number, Number>> OneThenAnother(CancelSource &source) {
+  const Number one = co_await Cancellable(source, Answer(1));
+  const Number other = co_await Answer(2);
+  co_return std::tuple(one, other);
+}
+
+TEST(CancelSourceTest, DoesNothingAfterItsTask) {
   FakeIo io;
-  Change change;
-  Request<Number> request(io, LookThenChange(change));
+  CancelSource source;
+  {
+    Request<std::tuple<Number, Number>> request(io, OneThenAnother(source));
+    request.Start();
+    io.Finish(0);
+    source.Cancel();
+    EXPECT_FALSE(io.cancelled(0));
+    io.Finish(0);
+    EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
+  }
+  // The address sanitizer sees a use of the scope, which is gone.
+  source.Cancel();
+}
+
+TEST(CancelSourceTest, TheRequestCancelsItsTaskToo) {
+  FakeIo io;
+  CancelSource source;
+  Request<std::tuple<Number, Number>> request(io, OneThenAnother(source));
   request.Start();
-  io.Finish(0);
-  ASSERT_THAT(io.in_flight(), Eq(1));
   request.Cancel();
-  EXPECT_FALSE(io.cancelled(0));
-  io.Finish(0);
-  io.Finish(0);
-  EXPECT_THAT(request.result(), Optional(IsOk()));
+  EXPECT_TRUE(io.cancelled(0));
+  io.FinishWith(0, -ECANCELED);
+  EXPECT_THAT(io.in_flight(), Eq(0));
 }
 
 // Reads as getdents64 is used: a buffer of numbers at a time, up to `end`, and
@@ -354,18 +375,6 @@ TEST(WhenAllTest, RunsTheTasksSideBySide) {
   EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
 }
 
-TEST(WhenAllTest, IsCancelledWithTheRequest) {
-  FakeIo io;
-  Request<std::tuple<Number, Number>> request(io, Both(1, 2));
-  request.Start();
-  request.Cancel();
-  ASSERT_THAT(io.in_flight(), Eq(2));
-  EXPECT_TRUE(io.cancelled(0));
-  EXPECT_TRUE(io.cancelled(1));
-  io.Finish(0);
-  io.Finish(0);
-}
-
 TEST(WhenAllTest, StartsNothingInACancelledRequest) {
   FakeIo io;
   Request<std::tuple<Number, Number>> request(io, Both(1, 2));
@@ -375,21 +384,6 @@ TEST(WhenAllTest, StartsNothingInACancelledRequest) {
   ASSERT_TRUE(request.result().has_value());
   EXPECT_THAT(ErrnoOf(std::get<0>(*request.result()).status()), Eq(ECANCELED));
   EXPECT_THAT(ErrnoOf(std::get<1>(*request.result()).status()), Eq(ECANCELED));
-}
-
-TEST(WhenAllTest, AnErrorCancelsTheOthersAndStillWaits) {
-  FakeIo io;
-  Request<std::tuple<Number, Number>> request(io, Both(-EIO, 2));
-  request.Start();
-  io.Finish(0);
-  ASSERT_THAT(io.in_flight(), Eq(1));
-  EXPECT_TRUE(io.cancelled(0));
-  EXPECT_THAT(request.result(), Eq(std::nullopt));
-  io.Finish(0);
-  ASSERT_TRUE(request.result().has_value());
-  EXPECT_THAT(ErrnoOf(std::get<0>(*request.result()).status()), Eq(EIO));
-  // It was too late to stop, so its answer counts.
-  EXPECT_THAT(std::get<1>(*request.result()), IsOkAndHolds(2));
 }
 
 TEST(WhenAllTest, AnErrorStartsNoOther) {

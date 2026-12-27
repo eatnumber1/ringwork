@@ -61,6 +61,39 @@ class Unawaited {
 };
 }  // namespace internal
 
+namespace internal {
+template <typename T>
+class CancellableAwaiter;
+}
+
+// Cancels one Cancellable task from outside its coroutines, on their thread:
+//
+//   CancelSource source;  // FUSE's INTERRUPT finds it by the request's number.
+//   const absl::Status served = co_await Cancellable(source, Serve(request));
+//
+// It outlives the task, and serves only that one.
+class CancelSource {
+ public:
+  CancelSource() = default;
+  CancelSource(const CancelSource &) = delete;
+  CancelSource &operator=(const CancelSource &) = delete;
+
+  // Before the task it makes the task start cancelled, and after it does
+  // nothing.
+  void Cancel() {
+    cancelled_ = true;
+    if (scope_ != nullptr) scope_->Cancel();
+  }
+
+ private:
+  template <typename T>
+  friend class internal::CancellableAwaiter;
+
+  bool cancelled_ = false;
+  // The task's, while it runs.
+  Scope *absl_nullable scope_ = nullptr;
+};
+
 // What a coroutine that gives a T returns. `co_await F()` gives the T.
 // Clang refuses one that is kept longer than a temporary it was passed, or
 // that a function which is no coroutine returns.
@@ -98,6 +131,27 @@ class [[nodiscard]] CoGroup {
 template <typename T>
 ShieldedCo<T> Shielded(Co<T> task) {
   return ShieldedCo<T>(task.Release());
+}
+
+// What Cancellable returns.
+template <typename T>
+class [[nodiscard]] CancellableCo : public internal::Unawaited<T> {
+ public:
+  CancellableCo(CancelSource &source, internal::Unawaited<T>::Handle handle)
+      : internal::Unawaited<T>(handle), source_(source) {}
+
+  CancelSource &source() const { return source_; }
+
+ private:
+  CancelSource &source_;
+};
+
+// `co_await Cancellable(source, F())` runs F so that source.Cancel() asks for
+// its early end, and leaves the coroutine that awaits it alone. It is cancelled
+// with that one too.
+template <typename T>
+CancellableCo<T> Cancellable(CancelSource &source, Co<T> task) {
+  return CancellableCo<T>(source, task.Release());
 }
 
 // `auto [a, b] = co_await WhenAll(F(), G())` runs the tasks side by side. When
@@ -297,6 +351,8 @@ struct ValueAwaiter {
 
 template <typename T>
 class ShieldedAwaiter;
+template <typename T>
+class CancellableAwaiter;
 template <typename... T>
 class GroupAwaiter;
 template <typename T>
@@ -320,6 +376,10 @@ struct PromiseBase {
   template <typename T>
   auto await_transform(ShieldedCo<T> task) {
     return ShieldedAwaiter<T>(task.Release(), *scope);
+  }
+  template <typename T>
+  auto await_transform(CancellableCo<T> task) {
+    return CancellableAwaiter<T>(task.source(), task.Release(), *scope);
   }
   template <typename... T>
   auto await_transform(CoGroup<T...> group) {
@@ -463,6 +523,33 @@ class ShieldedAwaiter {
   T await_resume() { return task_.await_resume(); }
 
  private:
+  Scope scope_;
+  TaskAwaiter<T> task_;
+};
+
+template <typename T>
+class CancellableAwaiter {
+ public:
+  CancellableAwaiter(CancelSource &source, typename Unawaited<T>::Handle handle,
+                     Scope &parent)
+      : source_(source),
+        scope_(parent, Scope::Reach::kWithParent),
+        task_(handle, scope_) {
+    source_.scope_ = &scope_;
+    if (source_.cancelled_) scope_.Cancel();
+  }
+  CancellableAwaiter(const CancellableAwaiter &) = delete;
+  CancellableAwaiter &operator=(const CancellableAwaiter &) = delete;
+  ~CancellableAwaiter() { source_.scope_ = nullptr; }
+
+  bool await_ready() const { return false; }
+  std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
+    return task_.await_suspend(waiter);
+  }
+  T await_resume() { return task_.await_resume(); }
+
+ private:
+  CancelSource &source_;
   Scope scope_;
   TaskAwaiter<T> task_;
 };
