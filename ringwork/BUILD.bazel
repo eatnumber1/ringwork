@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Coroutines whose operations finish on a ring, or wherever an Io sends them.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "io",
+    srcs = ["io.cc"],
+    hdrs = ["io.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+    ],
+)
+
+cc_library(
+    name = "co",
+    hdrs = ["co.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+    ],
+)
+
+cc_test(
+    name = "co_test",
+    size = "small",
+    srcs = ["co_test.cc"],
+    deps = [
+        ":co",
+        ":io",
+        "//ringwork/testonly:choices",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+

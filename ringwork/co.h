@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Coroutines that wait for operations of an Io.
+//
+//   Co<absl::StatusOr<int>> CountBytes(BorrowedFd fd, std::span<char> buffer) {
+//     co_return co_await Blocking([&] { return Read(fd, buffer); });
+//   }
+//
+// A coroutine starts when it is awaited, and that is in the expression that
+// calls it: nothing here can be kept in a variable and awaited later. So what
+// the expression passes by reference, a temporary too, lives until the
+// coroutine has ended.
+//
+// All coroutines of a request run on one thread, the one that calls
+// Request::Start and Operation::Finish.
+#ifndef RINGWORK_CO_H_
+#define RINGWORK_CO_H_
+
+#include <array>
+#include <cerrno>
+#include <coroutine>
+#include <cstddef>
+#include <optional>
+#include <tuple>
+#include <utility>
+
+#include "absl/base/nullability.h"
+#include "absl/functional/function_ref.h"
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "bedrock/status.h"
+#include "ringwork/io.h"
+
+namespace ringwork {
+
+namespace internal {
+struct PromiseBase;
+template <typename T>
+struct Promise;
+template <typename T>
+class TaskAwaiter;
+template <typename T>
+struct GeneratorPromise;
+
+// Owns a coroutine that has not been awaited yet.
+template <typename T>
+class Unawaited {
+ public:
+  using Handle = std::coroutine_handle<Promise<T>>;
+
+  explicit Unawaited(Handle handle) : handle_(handle) {}
+  Unawaited(const Unawaited &) = delete;
+  Unawaited &operator=(const Unawaited &) = delete;
+  ~Unawaited() {
+    if (handle_) handle_.destroy();
+  }
+
+  Handle Release() { return std::exchange(handle_, nullptr); }
+
+ private:
+  Handle handle_;
+};
+}  // namespace internal
+
+// What a coroutine that gives a T returns. `co_await F()` gives the T.
+template <typename T>
+class [[nodiscard]] Co : public internal::Unawaited<T> {
+ public:
+  using promise_type = internal::Promise<T>;
+  using internal::Unawaited<T>::Unawaited;
+};
+
+// What Shielded returns.
+template <typename T>
+class [[nodiscard]] ShieldedCo : public internal::Unawaited<T> {
+ public:
+  using internal::Unawaited<T>::Unawaited;
+};
+
+// What WhenAll returns.
+template <typename... T>
+class [[nodiscard]] CoGroup {
+ public:
+  explicit CoGroup(Co<T> &...tasks) : tasks_(tasks.Release()...) {}
+  CoGroup(const CoGroup &) = delete;
+  CoGroup &operator=(const CoGroup &) = delete;
+
+  std::tuple<internal::Unawaited<T>...> &tasks() { return tasks_; }
+
+ private:
+  std::tuple<internal::Unawaited<T>...> tasks_;
+};
+
+// `co_await Shielded(F())` runs F to its end though the request is cancelled:
+// for a change that has to be recorded once it is made.
+template <typename T>
+ShieldedCo<T> Shielded(Co<T> task) {
+  return ShieldedCo<T>(task.Release());
+}
+
+// `auto [a, b] = co_await WhenAll(F(), G())` runs the tasks side by side. When
+// one gives an error the others are cancelled. It waits for all of them in any
+// case, so none outlives the expression.
+template <typename... T>
+  requires(sizeof...(T) > 0)
+CoGroup<T...> WhenAll(Co<T>... tasks) {
+  return CoGroup<T...>(tasks...);
+}
+
+// `co_await Blocking(call)` carries `call` out where it may block, and gives
+// its value, or the errno that it answered as -errno. In a cancelled scope it
+// gives ECANCELED and `call` never runs.
+class [[nodiscard]] Blocking {
+ public:
+  explicit Blocking(absl::FunctionRef<int()> call) : call_(call) {}
+  Blocking(const Blocking &) = delete;
+  Blocking &operator=(const Blocking &) = delete;
+
+  absl::FunctionRef<int()> call() const { return call_; }
+
+ private:
+  absl::FunctionRef<int()> call_;
+};
+
+// `co_await generator.Next()`.
+template <typename T>
+class [[nodiscard]] NextValue {
+ public:
+  using Handle = std::coroutine_handle<internal::GeneratorPromise<T>>;
+
+  explicit NextValue(Handle handle) : handle_(handle) {}
+  NextValue(const NextValue &) = delete;
+  NextValue &operator=(const NextValue &) = delete;
+
+  Handle handle() const { return handle_; }
+
+ private:
+  Handle handle_;
+};
+
+// A coroutine that gives one T after another, each when it is asked for:
+//
+//   Generator<Entry> List(BorrowedFd dir) {
+//     ...
+//     for (const Entry &entry : entries) co_yield entry;
+//     co_return absl::OkStatus();
+//   }
+//
+//   Generator<Entry> entries = List(dir);
+//   while (const Entry *entry = co_await entries.Next()) { ... }
+//   if (!entries.status().ok()) ...
+//
+// It may be dropped before its end. It is kept in a variable, so what the call
+// passes by reference has to outlive that: the compiler refuses a temporary.
+template <typename T>
+class [[nodiscard, clang::coro_return_type, clang::coro_lifetimebound]]
+Generator {
+ public:
+  using promise_type = internal::GeneratorPromise<T>;
+  using Handle = std::coroutine_handle<promise_type>;
+
+  explicit Generator(Handle handle) : handle_(handle) {}
+  Generator(const Generator &) = delete;
+  Generator &operator=(const Generator &) = delete;
+  ~Generator() { handle_.destroy(); }
+
+  // Gives the next value, which stays until the next call, or null at the end.
+  // Not again after the end.
+  NextValue<T> Next() { return NextValue<T>(handle_); }
+
+  // What the coroutine returned. OK until its end.
+  const absl::Status &status() const { return handle_.promise().status; }
+
+ private:
+  Handle handle_;
+};
+
+// `co_await IsCancelled()`: whether the scope of this coroutine is cancelled.
+struct IsCancelled {};
+
+namespace internal {
+
+// Whether a task's result makes WhenAll cancel the others.
+template <typename T>
+bool Failed(const T &) {
+  return false;
+}
+inline bool Failed(const absl::Status &status) { return !status.ok(); }
+template <typename T>
+bool Failed(const absl::StatusOr<T> &value) {
+  return !value.ok();
+}
+
+// Counts the tasks of a WhenAll that have not ended.
+class Join {
+ public:
+  Join(Scope &parent, size_t tasks)
+      : scope_(parent, Scope::Reach::kWithParent), left_(tasks) {}
+
+  Scope &scope() { return scope_; }
+  void set_waiter(std::coroutine_handle<> waiter) { waiter_ = waiter; }
+  bool all_ended() const { return left_ == 0; }
+
+  // What to run now that a task has ended.
+  std::coroutine_handle<> TaskEnded(bool failed) {
+    if (failed) scope_.Cancel();
+    --left_;
+    if (left_ > 0 || !waiter_) return std::noop_coroutine();
+    return waiter_;
+  }
+
+ private:
+  Scope scope_;
+  size_t left_;
+  // Null while the tasks are being started.
+  std::coroutine_handle<> waiter_;
+};
+
+class OperationAwaiter {
+ public:
+  OperationAwaiter(absl::FunctionRef<int()> call, Scope &scope)
+      : operation_(call), scope_(scope) {}
+
+  bool await_ready() const { return scope_.cancelled(); }
+  bool await_suspend(std::coroutine_handle<> waiter) {
+    submitted_ = true;
+    return scope_.Submit(operation_, waiter);
+  }
+  absl::StatusOr<int> await_resume() {
+    if (!submitted_) {
+      return bedrock::ErrnoToStatus(ECANCELED, "The request is cancelled");
+    }
+    scope_.Remove(operation_);
+    const int result = operation_.result();
+    if (result < 0) return bedrock::ErrnoToStatus(-result, "Blocking call");
+    return result;
+  }
+
+ private:
+  Operation operation_;
+  Scope &scope_;
+  bool submitted_ = false;
+};
+
+struct ValueAwaiter {
+  bool value;
+  bool await_ready() const { return true; }
+  void await_suspend(std::coroutine_handle<>) const {}
+  bool await_resume() const { return value; }
+};
+
+template <typename T>
+class ShieldedAwaiter;
+template <typename... T>
+class GroupAwaiter;
+template <typename T>
+class NextAwaiter;
+
+struct PromiseBase {
+  // Set by whoever starts the coroutine.
+  Scope *absl_nullable scope = nullptr;
+  // One of these is what goes on when it ends. Neither is, for a request's.
+  std::coroutine_handle<> waiter;
+  Join *absl_nullable join = nullptr;
+
+  std::suspend_always initial_suspend() const noexcept { return {}; }
+
+  // The parameters are taken by value, and none of the types can move: only a
+  // call that is made in the co_await's own expression fits.
+  template <typename T>
+  auto await_transform(Co<T> task) {
+    return TaskAwaiter<T>(task.Release(), *scope);
+  }
+  template <typename T>
+  auto await_transform(ShieldedCo<T> task) {
+    return ShieldedAwaiter<T>(task.Release(), *scope);
+  }
+  template <typename... T>
+  auto await_transform(CoGroup<T...> group) {
+    return GroupAwaiter<T...>(group.tasks(), *scope);
+  }
+  template <typename T>
+  auto await_transform(NextValue<T> next) {
+    return NextAwaiter<T>(next.handle(), *scope);
+  }
+  OperationAwaiter await_transform(Blocking blocking) const {
+    return OperationAwaiter(blocking.call(), *scope);
+  }
+  ValueAwaiter await_transform(IsCancelled) const {
+    return {.value = scope->cancelled()};
+  }
+};
+
+template <typename T>
+struct Promise : PromiseBase {
+  std::optional<T> value;
+
+  // The coroutine that goes on is resumed by a tail call, so a loop that
+  // awaits does not deepen the stack.
+  struct FinalAwaiter {
+    bool await_ready() const noexcept { return false; }
+    std::coroutine_handle<> await_suspend(
+        std::coroutine_handle<Promise> ended) const noexcept {
+      Promise &promise = ended.promise();
+      if (promise.join != nullptr) {
+        return promise.join->TaskEnded(Failed(*promise.value));
+      }
+      if (promise.waiter) return promise.waiter;
+      return std::noop_coroutine();
+    }
+    void await_resume() const noexcept {}
+  };
+
+  Co<T> get_return_object() {
+    return Co<T>(std::coroutine_handle<Promise>::from_promise(*this));
+  }
+  FinalAwaiter final_suspend() const noexcept { return {}; }
+  // The code is built without exceptions; the language asks for this.
+  void unhandled_exception() const noexcept {}
+  template <typename U>
+  void return_value(U &&result) {
+    value.emplace(std::forward<U>(result));
+  }
+};
+
+template <typename T>
+struct GeneratorPromise : PromiseBase {
+  // Null before the first value and after the last.
+  const T *absl_nullable value = nullptr;
+  absl::Status status;
+
+  // Goes back to the one that asked.
+  struct Answer {
+    bool await_ready() const noexcept { return false; }
+    std::coroutine_handle<> await_suspend(
+        std::coroutine_handle<GeneratorPromise> self) const noexcept {
+      return self.promise().waiter;
+    }
+    void await_resume() const noexcept {}
+  };
+
+  Generator<T> get_return_object() {
+    return Generator<T>(
+        std::coroutine_handle<GeneratorPromise>::from_promise(*this));
+  }
+  // `given` is in the generator's frame, or a temporary of the co_yield, and
+  // stays while the generator is suspended there.
+  Answer yield_value(const T &given) {
+    value = &given;
+    return {};
+  }
+  Answer final_suspend() const noexcept { return {}; }
+  void unhandled_exception() const noexcept {}
+  void return_value(absl::Status end) {
+    value = nullptr;
+    status = std::move(end);
+  }
+};
+
+template <typename T>
+class NextAwaiter {
+ public:
+  NextAwaiter(typename Generator<T>::Handle handle, Scope &scope)
+      : handle_(handle) {
+    // Whoever asks says what cancels it.
+    handle_.promise().scope = &scope;
+  }
+
+  bool await_ready() const { return false; }
+  std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
+    handle_.promise().waiter = waiter;
+    return handle_;
+  }
+  const T *absl_nullable await_resume() const {
+    return handle_.promise().value;
+  }
+
+ private:
+  typename Generator<T>::Handle handle_;
+};
+
+// Runs a coroutine for one that awaits it, and owns it meanwhile.
+template <typename T>
+class TaskAwaiter {
+ public:
+  TaskAwaiter(typename Unawaited<T>::Handle handle, Scope &scope)
+      : task_(handle), handle_(handle) {
+    handle_.promise().scope = &scope;
+  }
+
+  bool await_ready() const { return false; }
+  std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
+    handle_.promise().waiter = waiter;
+    return handle_;
+  }
+  T await_resume() { return *std::move(handle_.promise().value); }
+
+ private:
+  Unawaited<T> task_;
+  typename Unawaited<T>::Handle handle_;
+};
+
+template <typename T>
+class ShieldedAwaiter {
+ public:
+  ShieldedAwaiter(typename Unawaited<T>::Handle handle, Scope &parent)
+      : scope_(parent, Scope::Reach::kShielded), task_(handle, scope_) {}
+
+  bool await_ready() const { return false; }
+  std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
+    return task_.await_suspend(waiter);
+  }
+  T await_resume() { return task_.await_resume(); }
+
+ private:
+  Scope scope_;
+  TaskAwaiter<T> task_;
+};
+
+template <typename... T>
+class GroupAwaiter {
+ public:
+  GroupAwaiter(std::tuple<Unawaited<T>...> &tasks, Scope &parent)
+      : join_(parent, sizeof...(T)),
+        handles_(std::apply(
+            [](auto &...task) { return std::tuple(task.Release()...); },
+            tasks)) {}
+  GroupAwaiter(const GroupAwaiter &) = delete;
+  GroupAwaiter &operator=(const GroupAwaiter &) = delete;
+  ~GroupAwaiter() {
+    std::apply([](auto... handle) { (handle.destroy(), ...); }, handles_);
+  }
+
+  bool await_ready() const { return false; }
+  // False when every task ended without waiting.
+  bool await_suspend(std::coroutine_handle<> waiter) {
+    std::apply([this](auto... handle) { (this->Start(handle), ...); },
+               handles_);
+    if (join_.all_ended()) return false;
+    join_.set_waiter(waiter);
+    return true;
+  }
+  std::tuple<T...> await_resume() {
+    return std::apply(
+        [](auto... handle) {
+          return std::tuple<T...>(*std::move(handle.promise().value)...);
+        },
+        handles_);
+  }
+
+ private:
+  template <typename Handle>
+  void Start(Handle handle) {
+    handle.promise().scope = &join_.scope();
+    handle.promise().join = &join_;
+    handle.resume();
+  }
+
+  Join join_;
+  std::tuple<typename Unawaited<T>::Handle...> handles_;
+};
+
+}  // namespace internal
+
+// Runs a coroutine for code that is not one: the one way in.
+template <typename T>
+class Request {
+ public:
+  Request(Io &io, Co<T> task) : scope_(io), handle_(task.Release()) {
+    handle_.promise().scope = &scope_;
+  }
+  Request(const Request &) = delete;
+  Request &operator=(const Request &) = delete;
+  // Not while it is started and has no result: its operations are in flight,
+  // and what they write to would go.
+  ~Request() { handle_.destroy(); }
+
+  // Runs it until it waits. Once.
+  void Start() { handle_.resume(); }
+
+  // Asks for an early end. It still has to be waited for.
+  void Cancel() { scope_.Cancel(); }
+
+  // Empty until the coroutine has ended.
+  std::optional<T> &result() { return handle_.promise().value; }
+
+ private:
+  Scope scope_;
+  typename internal::Unawaited<T>::Handle handle_;
+};
+
+}  // namespace ringwork
+
+#endif  // RINGWORK_CO_H_

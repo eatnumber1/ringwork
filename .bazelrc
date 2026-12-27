@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+common --enable_bzlmod
+
+# Never fall back to a host compiler: the toolchain is bedrock's pinned clang
+# (MODULE.bazel).
+build --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+# A dependency's rules_android reads the host's Android SDK without this.
+build --repo_env=ANDROID_HOME=
+build --copt -D_FILE_OFFSET_BITS=64
+build --copt=-O2
+build --cxxopt=-fno-exceptions
+build --host_cxxopt=-fno-exceptions
+
+# Warnings: every warning in our code is an error, compile and link, and
+# external repositories (abseil, liburing, SQLite, ...)
+# build with their own flags only. --per_file_copt takes `regex,-regex@flags`
+# (include, exclude); Bazel applies it to a source when its label OR its
+# path is included, so an external source (label `@@abseil-cpp+//...`, path
+# `external/...`) must be excluded by both, and everything else is ours. The
+# regexes cannot contain `@` (the filter ends at the first one): `\\x40` is it
+# (the rc file parser takes one backslash away). Our code builds with
+# -Weverything (phase 7.3), less the deny-list below: one flag a line, each
+# with its reason.
+# And every error at once, not clang's first 20: a new warning or a rename finds
+# more, and a --copt on the command line for it, another configuration, threw
+# the server's analysis away (52 times in nine hours of 2026-12-24).
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Weverything,-Werror,-ferror-limit=0
+# External headers are system headers (-isystem): -Weverything finds what
+# Abseil and the others leave in theirs, which is not ours to fix.
+build --features=external_include_paths
+#
+# The deny-list.
+# -Wc++98-compat: we write C++23: the warning says that C++23 is not C++98
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat
+# -Wc++98-compat-pedantic: as -Wc++98-compat
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat-pedantic
+# -Wc++98-compat-local-type-template-args: as -Wc++98-compat
+build --per_file_copt=\
+.*,-external/.*,-\\x40.*@-Wno-c++98-compat-local-type-template-args
+# -Wc++98-compat-bind-to-temporary-copy: as -Wc++98-compat
+build --per_file_copt=\
+.*,-external/.*,-\\x40.*@-Wno-c++98-compat-bind-to-temporary-copy
+# -Wc++98-compat-unnamed-type-template-args: as -Wc++98-compat
+build --per_file_copt=\
+.*,-external/.*,-\\x40.*@-Wno-c++98-compat-unnamed-type-template-args
+# -Wpre-c++14-compat: as -Wc++98-compat: C++23 is not C++14
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++14-compat
+# -Wpre-c++17-compat: as -Wc++98-compat: C++23 is not C++17
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++17-compat
+# -Wpre-c++20-compat: as -Wc++98-compat: C++23 is not C++20
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++20-compat
+# -Wpre-c++20-compat-pedantic: as -Wc++98-compat: C++23 is not C++20
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++20-compat-pedantic
+# -Wpre-c++23-compat: as -Wc++98-compat: C++26 features are not C++23
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++23-compat
+# -Wpadded: struct layouts are the kernel's, or
+#   ones we chose; no rule of ours asks for padding to be explicit
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-padded
+# -Wnullability-extension: absl_nullable and absl_nonnull are the annotations
+#   pointer-nullability.md of bedrock requires; clang calls them an
+#   extension
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-nullability-extension
+# -Wdisabled-macro-expansion: glibc defines RLIMIT_NOFILE, SOCK_STREAM,
+#   MS_BIND, IN_NONBLOCK, si_pid as macros of their own name, so every use
+#   warns and cannot be satisfied
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-disabled-macro-expansion
+# -Wnrvo: it names a copy that was not elided, never a bug, and satisfying it
+#   bent readable code (russ, 2026-12-24: "ok if it's to improve
+#   readability")
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-nrvo
+# -Wswitch-default: on an enum a default hides -Wswitch for a case someone
+#   adds; docs/rules/style/exhaustive-switches.md asks for one only on foreign
+#   enums
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-switch-default
+# -Wswitch-enum: it wants every enumerator even with a default, and
+#   absl::StatusCode carries a reserved enumerator Abseil says to cover with
+#   default
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-switch-enum
+# -Wcovered-switch-default: the exhaustive-switches rule asks for a default on
+#   a switch over an enum that is not ours (Linux, libc)
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-covered-switch-default
+# -Wc2y-extensions: __COUNTER__ inside the Abseil macros
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c2y-extensions
+
+# The linker's __wrap_NAME and __real_NAME fakes, and gtest's TEST(), which is a
+# global constructor.
+build --per_file_copt=\
+.*(_test|_guest)[^/]*\\.(cc|h),-external/.*,-\\x40.*@-Wno-reserved-identifier
+build --per_file_copt=ringwork/testonly/.*\\.cc@-Wno-reserved-identifier
+build --per_file_copt=\
+.*(_test|_guest)[^/]*\\.(cc|h),-external/.*,-\\x40.*@-Wno-global-constructors
+build --linkopt -Wl,--fatal-warnings
+build --dynamic_mode=off
+
+test --test_output=errors
+
+# `--config=remote` and `--config=local`.
+import %workspace%/buildbuddy.bazelrc
+
+try-import %workspace%/user.bazelrc

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+# For the notices of a release that links ringwork.
+exports_files(["LICENSE"])

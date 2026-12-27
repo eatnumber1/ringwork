@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# For tests of code that is written with ringwork.
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_testonly = 1)
+
+cc_library(
+    name = "fake_io",
+    srcs = ["fake_io.cc"],
+    hdrs = ["fake_io.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ringwork:io",
+        "@absl//absl/base:nullability",
+    ],
+)
+
+cc_library(
+    name = "choices",
+    srcs = ["choices.cc"],
+    hdrs = ["choices.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "choices_test",
+    size = "small",
+    srcs = ["choices_test.cc"],
+    deps = [
+        ":choices",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
