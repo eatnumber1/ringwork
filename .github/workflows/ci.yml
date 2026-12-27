@@ -21,7 +21,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    # Without a cache it builds Abseil, twice.
+    # Without a cache it builds Abseil, three times.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,6 +69,9 @@ jobs:
       - name: Test with the address and undefined-behaviour sanitizers
         if: ${{ !cancelled() }}
         run: bazel test --noshow_progress --keep_going --config=sanitize //...
+      - name: Test with the thread sanitizer
+        if: ${{ !cancelled() }}
+        run: bazel test --noshow_progress --keep_going --config=tsan //...
       # Only main writes it: what a pull request built is not for others to use.
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && !steps.buildbuddy.outputs.remote && github.ref == 'refs/heads/main' }}
