@@ -16,6 +16,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/fd_raw.h"
+#include "bedrock/msan.h"
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "ringwork/co.h"
@@ -50,20 +51,22 @@ unsigned Count(size_t count) {
 Co<absl::StatusOr<size_t>> read(const FileDescriptor &fd, void *buf,
                                 size_t count) {
   // -1: at the file's own offset, and moves it.
-  co_return co_await OnRing(
+  const absl::StatusOr<int> got = co_await OnRing(
       "read",
       [&](RingEntry &entry) {
         io_uring_prep_read(&entry.sqe, FdAccess::Get(fd), buf, Count(count),
                            static_cast<__u64>(-1));
       },
       [&] { return Answer(bedrock::syscalls::read(fd, buf, Count(count))); });
+  if (got.ok()) bedrock::KernelWrote(buf, static_cast<size_t>(*got));
+  co_return got;
 }
 
 Co<absl::StatusOr<size_t>> pread(const FileDescriptor &fd, void *buf,
                                  size_t count, off_t offset) {
   // On the ring -1 would mean the file's own offset.
   if (offset < 0) co_return bedrock::ErrnoToStatus(EINVAL, "pread");
-  co_return co_await OnRing(
+  const absl::StatusOr<int> got = co_await OnRing(
       "pread",
       [&](RingEntry &entry) {
         io_uring_prep_read(&entry.sqe, FdAccess::Get(fd), buf, Count(count),
@@ -72,6 +75,8 @@ Co<absl::StatusOr<size_t>> pread(const FileDescriptor &fd, void *buf,
       [&] {
         return Answer(bedrock::syscalls::pread(fd, buf, Count(count), offset));
       });
+  if (got.ok()) bedrock::KernelWrote(buf, static_cast<size_t>(*got));
+  co_return got;
 }
 
 Co<absl::StatusOr<size_t>> pwrite(const FileDescriptor &fd, const void *buf,
