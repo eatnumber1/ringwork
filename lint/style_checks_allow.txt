@@ -34,27 +34,19 @@ ringwork/co_test.cc|<file scope>|capturing_mutating_lambda|1
 ringwork/co_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/co_test.cc|<file scope>|failure_dropped|1
 ringwork/co_test.cc|AfterAGroup|const_local_value|1
-ringwork/co_test.cc|AfterAGroup|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/co_test.cc|ChangeAndRecord|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/co_test.cc|CountTo|readability-function-cognitive-complexity|17
-ringwork/co_test.cc|LengthOf|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/co_test.cc|LengthOf|failure_dropped|1
 ringwork/co_test.cc|LengthOfTemporary|cppcoreguidelines-avoid-magic-numbers|1
-ringwork/co_test.cc|LookThenChange|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/co_test.cc|OneThenAnother|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/co_test.cc|RunSomeWay|capturing_mutating_lambda|1
 ringwork/co_test.cc|TEST|bugprone-unchecked-optional-access|19
 ringwork/co_test.cc|TEST|cppcoreguidelines-avoid-capturing-lambda-coroutines|1
 ringwork/co_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|10
-ringwork/co_test.cc|TwoChanges|cppcoreguidelines-avoid-reference-coroutine-parameters|2
 ringwork/io.cc|Scope::Cancel|misc-no-recursion|1
 ringwork/io.h|<file scope>|cppcoreguidelines-special-member-functions|4
 ringwork/io.h|class Operation {|cppcoreguidelines-special-member-functions|1
 ringwork/pool.h|<file scope>|cppcoreguidelines-special-member-functions|2
 ringwork/pool.h|class PoolIo final : public Io {|cppcoreguidelines-special-member-functions|1
 ringwork/pool_ring_test.cc|<file scope>|capturing_mutating_lambda|1
-ringwork/pool_ring_test.cc|<file scope>|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/pool_ring_test.cc|Both|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/pool_ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/pool_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/pool_test.cc|<file scope>|misc-include-cleaner|1
@@ -65,13 +57,9 @@ ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|2
 ringwork/pool_test.cc|TEST_F|misc-include-cleaner|2
 ringwork/pool_test.cc|TEST_F|readability-math-missing-parentheses|1
 ringwork/pool_test.cc|Wait|bugprone-unchecked-optional-access|1
-ringwork/pool_test.cc|WhereItRuns|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/pool_unshare_test.cc|<file scope>|misc-use-internal-linkage|1
 ringwork/proof/co_proof_test.cc|AnyAnswer|cppcoreguidelines-avoid-magic-numbers|2
 ringwork/proof/co_proof_test.cc|Both|const_local_value|1
-ringwork/proof/co_proof_test.cc|ChangeAndRecord|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/proof/co_proof_test.cc|LookThenChange|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/proof/co_proof_test.cc|OneThenAnother|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/proof/co_proof_test.cc|ProveBoth|bugprone-unchecked-optional-access|2
 ringwork/proof/co_proof_test.cc|ProveShielded|bugprone-unchecked-optional-access|1
 ringwork/proof/co_proof_test.cc|cancelled|function_names|1
@@ -81,7 +69,6 @@ ringwork/proof/pool_lists_test.cc|Remove|google-readability-braces-around-statem
 ringwork/proof/pool_lists_test.cc|Step|readability-function-cognitive-complexity|22
 ringwork/ring.h|class Ring : public Io {|cppcoreguidelines-special-member-functions|2
 ringwork/ring_test.cc|<file scope>|pointer_without_nullability|1
-ringwork/ring_test.cc|Read|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/ring_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/ring_test.cc|SetUp|raw_syscall|1
 ringwork/ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
@@ -100,12 +87,6 @@ ringwork/ring_test.cc|~RingTest|failure_dropped|1
 ringwork/ring_test.cc|~RingTest|raw_syscall|1
 ringwork/syscalls.cc|<file scope>|capturing_mutating_lambda|1
 ringwork/syscalls.cc|<file scope>|raw_fd_access|1
-ringwork/syscalls.cc|fdatasync|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/syscalls.cc|fsync|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/syscalls.cc|getdents64|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/syscalls.cc|pread|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/syscalls.cc|pwrite|cppcoreguidelines-avoid-reference-coroutine-parameters|1
-ringwork/syscalls.cc|read|cppcoreguidelines-avoid-reference-coroutine-parameters|1
 ringwork/syscalls_test.cc|<file scope>|misc-include-cleaner|3
 ringwork/syscalls_test.cc|<file scope>|pointer_without_nullability|1
 ringwork/syscalls_test.cc|INSTANTIATE_TEST_SUITE_P|modernize-type-traits|1
