@@ -27,6 +27,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # the next step reads the commits
+      # The queue submits by a rebase, which leaves merge commits out, and with
+      # them whatever they changed: a conflict that one resolved, say. On the
+      # queue's own pull requests this makes the rebase that will be submitted.
+      - name: Check that a rebase gives the files that are tested
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git worktree add -q --detach "$RUNNER_TEMP/rebased" "$HEAD_SHA"
+          cd "$RUNNER_TEMP/rebased"
+          git -c user.name=ci -c user.email=ci@localhost rebase --keep-base --no-fork-point origin/main
+          git diff --exit-code --stat "$HEAD_SHA" HEAD
       # As on a developer's machine: the key and the default are in ~/.bazelrc.
       - name: Choose BuildBuddy or this runner
         id: buildbuddy

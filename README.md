@@ -76,6 +76,8 @@ each fit for `main`.
 - A push takes the label off (`.github/workflows/submit-label.yml`). Set it again
   once the new commits are reviewed and that run has ended. If the run failed, run
   it again first: until it passes, the queue doesn't take the pull request.
+- CI fails if that rebase would give other files than the branch has, as when a
+  merge commit resolved a conflict. Rebase the branch on `main` then.
 - The queue takes no pull request from a fork, because its tests could read the
   repository's BuildBuddy key. Push its commits to a branch here, once you have
   read them.
