@@ -2,7 +2,7 @@
 
 A C++ coroutine library for programs that wait for the kernel. Code reads as if
 each call blocked, and a thread serves many such pieces of code at once. The
-operations are to go over io_uring; the ring itself is not here yet.
+operations go over io_uring.
 
 ```cpp
 Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
@@ -22,7 +22,11 @@ Co<absl::StatusOr<int>> Total(BorrowedFd dir) {
 | `Shielded` | Runs a task to its end though the request is cancelled |
 | `IsCancelled` | Whether the request is cancelled. An operation of a cancelled request gives `ECANCELED` without being asked |
 | `Blocking` | Waits for a call that may block |
+| `OnRing` | Waits for any operation of io_uring. Another library adds its own with it, such as FUSE's commands |
 | `Request<T>` | Runs a coroutine for code that is not one |
+
+`ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
+running kernel cannot do goes to another `Io`.
 
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results that

@@ -3,15 +3,36 @@
 #ifndef RINGWORK_IO_H_
 #define RINGWORK_IO_H_
 
+#include <liburing/io_uring.h>
+
+#include <array>
 #include <coroutine>
+#include <cstddef>
 #include <optional>
+#include <span>
 
 #include "absl/base/nullability.h"
 #include "absl/functional/function_ref.h"
+#include "bedrock/span_of.h"
 
 namespace ringwork {
 
 class Scope;
+
+// An entry of a ring that has 128-byte ones (IORING_SETUP_SQE128), as Ring's
+// are: FUSE's commands need the room.
+struct RingEntry {
+  // What the command of an IORING_OP_URING_CMD is written to: `sqe.cmd`, which
+  // goes on through `rest`.
+  std::span<std::byte, 80> command() {
+    return std::as_writable_bytes(bedrock::SpanOf(this, 1)).last<80>();
+  }
+
+  io_uring_sqe sqe;
+  std::array<std::byte, 64> rest;
+};
+static_assert(sizeof(RingEntry) == 128);
+static_assert(offsetof(io_uring_sqe, cmd) == 128 - 80);
 
 // One operation in flight. It lives in the frame of the coroutine that awaits
 // it, so it stays where it is until it has finished.
@@ -19,11 +40,20 @@ class Operation {
  public:
   // `call` may block. It answers as the kernel does: a value, or -errno.
   explicit Operation(absl::FunctionRef<int()> call) : call_(call) {}
+  // The same for one that a ring can carry out: `prepare` writes its entry, all
+  // but the user_data, which is the ring's. It writes the same one each time,
+  // and may be called more than once.
+  Operation(absl::FunctionRef<void(RingEntry &)> prepare,
+            absl::FunctionRef<int()> call)
+      : prepare_(prepare), call_(call) {}
   Operation(const Operation &) = delete;
   Operation &operator=(const Operation &) = delete;
 
   // Carries it out. For an Io, on a thread that may block.
   int Call() const { return call_(); }
+
+  // The entry of a ring for it, if it has one.
+  std::optional<RingEntry> Entry() const;
 
   // Hands `result` to the coroutine that waits, and runs it until it waits
   // again. The operation may be gone when this returns.
@@ -34,6 +64,7 @@ class Operation {
  private:
   friend class Scope;
 
+  std::optional<absl::FunctionRef<void(RingEntry &)>> prepare_;
   absl::FunctionRef<int()> call_;
   int result_ = 0;
   std::coroutine_handle<> waiter_;
