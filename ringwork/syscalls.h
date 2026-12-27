@@ -7,6 +7,9 @@
 // where that may block otherwise; the comment names the ones that never go on
 // the ring. In a cancelled request each gives ECANCELED.
 //
+// One result differs: on the ring pread and pwrite of a pipe or a socket, which
+// has no offsets, transfer data and do not give ESPIPE.
+//
 // None creates a file with a mode: that needs the caller's umask, which a ring
 // cannot have for one operation. Use Blocking, and set it on that thread.
 #ifndef RINGWORK_SYSCALLS_H_

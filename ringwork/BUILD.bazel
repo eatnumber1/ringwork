@@ -57,6 +57,7 @@ cc_library(
         "@absl//absl/status",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:fd_raw",
+        "@bedrock//bedrock:msan",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@liburing",
@@ -67,6 +68,8 @@ cc_test(
     name = "syscalls_test",
     size = "small",
     srcs = ["syscalls_test.cc"],
+    # BuildBuddy's executors have no io_uring: ENOSYS.
+    tags = ["no-remote-exec"],
     deps = [
         ":co",
         ":io",
@@ -87,6 +90,8 @@ cc_test(
     name = "ring_test",
     size = "small",
     srcs = ["ring_test.cc"],
+    # BuildBuddy's executors have no io_uring: ENOSYS.
+    tags = ["no-remote-exec"],
     deps = [
         ":co",
         ":io",
