@@ -29,7 +29,7 @@
 #include "absl/status/statusor.h"
 #include "bedrock/status.h"
 #include "ringwork/io.h"
-#include "ringwork/run_coroutine.h"
+#include "ringwork/turns.h"
 
 namespace co {
 
@@ -294,7 +294,8 @@ class Join {
   void set_waiter(std::coroutine_handle<> waiter) { waiter_ = waiter; }
   bool all_ended() const { return left_ == 0; }
 
-  // What to run now that a task has ended.
+  // What to run now that a task has ended. It does not count: whoever awaits a
+  // group again is counted there, or waits.
   std::coroutine_handle<> TaskEnded(bool failed) {
     if (failed) scope_.Cancel();
     --left_;
@@ -321,16 +322,22 @@ class OperationAwaiter {
                    absl::FunctionRef<int()> call, Scope &scope)
       : name_(name), operation_(prepare, call), scope_(scope) {}
 
-  bool await_ready() const { return scope_.cancelled(); }
-  bool await_suspend(std::coroutine_handle<> waiter) {
-    submitted_ = true;
-    return scope_.Submit(operation_, waiter);
+  // It is a handover also when there is nothing to wait for, so that a loop of
+  // such operations ends its turn.
+  // A co_await calls it on an object.
+  // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+  bool await_ready() const { return false; }
+  std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
+    submitted_ = !scope_.cancelled();
+    in_flight_ = submitted_ && scope_.Submit(operation_, waiter);
+    if (in_flight_) return std::noop_coroutine();
+    return scope_.io().turns().HandOver(waiter, put_off_);
   }
   absl::StatusOr<int> await_resume() {
     if (!submitted_) {
       return bedrock::ErrnoToStatus(ECANCELED, "The request is cancelled");
     }
-    scope_.Remove(operation_);
+    if (in_flight_) scope_.Remove(operation_);
     int result = operation_.result();
     if (result < 0) return bedrock::ErrnoToStatus(-result, name_);
     return result;
@@ -341,6 +348,9 @@ class OperationAwaiter {
   Operation operation_;
   Scope &scope_;
   bool submitted_ = false;
+  // Until it is resumed.
+  bool in_flight_ = false;
+  PutOff put_off_;
 };
 
 template <typename T>
@@ -369,6 +379,14 @@ struct PromiseBase {
   // One of these is what goes on when it ends. Neither is, for a request's.
   std::coroutine_handle<> waiter;
   Join *absl_nullable join = nullptr;
+  // Where the coroutine that this one hands the thread to is put off, or this
+  // one before it starts.
+  PutOff put_off;
+
+  // What to run when the thread goes to `next`.
+  std::coroutine_handle<> HandOver(std::coroutine_handle<> next) {
+    return scope->io().turns().HandOver(next, put_off);
+  }
 
   std::suspend_always initial_suspend() const noexcept { return {}; }
 
@@ -423,7 +441,7 @@ struct Promise : PromiseBase {
       if (promise.join != nullptr) {
         return promise.join->TaskEnded(Failed(*promise.value));
       }
-      if (promise.waiter) return promise.waiter;
+      if (promise.waiter) return promise.HandOver(promise.waiter);
       return std::noop_coroutine();
     }
     void await_resume() const noexcept {}
@@ -452,7 +470,7 @@ struct GeneratorPromise : PromiseBase {
     bool await_ready() const noexcept { return false; }
     std::coroutine_handle<> await_suspend(
         std::coroutine_handle<GeneratorPromise> self) const noexcept {
-      return self.promise().waiter;
+      return self.promise().HandOver(self.promise().waiter);
     }
     void await_resume() const noexcept {}
   };
@@ -486,7 +504,7 @@ class NextAwaiter {
   bool await_ready() const { return false; }
   std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
     handle_.promise().waiter = waiter;
-    return handle_;
+    return handle_.promise().HandOver(handle_);
   }
   const T *absl_nullable await_resume() const {
     return handle_.promise().value;
@@ -508,7 +526,7 @@ class TaskAwaiter {
   bool await_ready() const { return false; }
   std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
     handle_.promise().waiter = waiter;
-    return handle_;
+    return handle_.promise().HandOver(handle_);
   }
   T await_resume() { return *std::move(handle_.promise().value); }
 
@@ -576,13 +594,14 @@ class GroupAwaiter {
   }
 
   bool await_ready() const { return false; }
-  // False when every task ended without waiting.
-  bool await_suspend(std::coroutine_handle<> waiter) {
+  std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
     std::apply([this](auto... handle) { (this->Start(handle), ...); },
                handles_);
-    if (join_.all_ended()) return false;
+    if (join_.all_ended()) {
+      return join_.scope().io().turns().HandOver(waiter, put_off_);
+    }
     join_.set_waiter(waiter);
-    return true;
+    return std::noop_coroutine();
   }
   std::tuple<T...> await_resume() {
     return std::apply(
@@ -601,6 +620,7 @@ class GroupAwaiter {
   }
 
   Join join_;
+  PutOff put_off_;
   std::tuple<typename Unawaited<T>::Handle...> handles_;
 };
 
@@ -620,8 +640,8 @@ class Request {
   // and what they write to would go.
   ~Request() { handle_.destroy(); }
 
-  // Runs it until it waits. Once.
-  void Start() { RunCoroutine(handle_); }
+  // Gives it its first turn: until it waits, or is put off (Turns). Once.
+  void Start() { scope_.io().turns().Run(handle_); }
 
   // Asks for an early end. It still has to be waited for.
   void Cancel() { scope_.Cancel(); }

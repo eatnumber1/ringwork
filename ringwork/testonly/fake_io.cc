@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "ringwork/testonly/fake_io.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 
+#include "absl/log/check.h"
 #include "ringwork/io.h"
 
 namespace co {
@@ -15,9 +17,11 @@ std::optional<int> FakeIo::Submit(Operation &operation) {
 }
 
 void FakeIo::Cancel(Operation &operation) {
-  for (Entry &entry : in_flight_) {
-    if (entry.operation == &operation) entry.cancelled = true;
-  }
+  auto entry =
+      std::ranges::find(in_flight_, &operation,
+                        [](const Entry &waits) { return waits.operation; });
+  CHECK(entry != in_flight_.end());
+  entry->cancelled = true;
 }
 
 Operation &FakeIo::Take(size_t index) {

@@ -21,6 +21,7 @@
 #include "ringwork/co.h"
 #include "ringwork/io.h"
 #include "ringwork/status_macros.h"
+#include "ringwork/turns.h"
 
 namespace co {
 namespace {
@@ -250,6 +251,34 @@ PROVED_TEST(GeneratorProof, GivesWhatCameBeforeAnError) {
   EXPECT_TRUE(request.result() == want);
   SOMETIMES(want == kAll);
   SOMETIMES(want == kFirstTwo);
+}
+
+Co<uint32_t> One() { co_return 1; }
+Co<uint32_t> CountOnes(uint32_t times) {
+  uint32_t count = 0;
+  while (count < times) count += co_await One();
+  co_return count;
+}
+// A loop has the thread for one turn, and goes on where it was. The lengths are
+// those around a turn: with all the shorter ones too, crux took over 3 minutes.
+// co_test has loops without end.
+PROVED_TEST(TurnsProof, ALoopEndsInItsTurnOrGoesOnInTheNext) {
+  // One to the task and one back.
+  constexpr uint32_t kHandoversEach = 2;
+  constexpr uint32_t kInATurn = Turns::kHandovers / kHandoversEach;
+  constexpr uint32_t kAround = 2;
+  uint32_t times = kInATurn + kAround - Any32UpTo("fewer", 2 * kAround);
+  TwoAtATime io;
+  Request<uint32_t> request(io, CountOnes(times));
+  request.Start();
+  bool ended = times <= kInATurn;
+  EXPECT_TRUE(request.result().has_value() == ended);
+  EXPECT_TRUE(io.turns().any_put_off() == !ended);
+  if (!ended) io.turns().RunPutOff();
+  EXPECT_TRUE(request.result() == times);
+  EXPECT_FALSE(io.turns().any_put_off());
+  SOMETIMES(ended);
+  SOMETIMES(!ended);
 }
 
 }  // namespace

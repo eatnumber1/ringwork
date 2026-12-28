@@ -23,6 +23,7 @@ class FakeIo final : public Io {
   explicit FakeIo(absl::AnyInvocable<void()> wake) : inbox_(std::move(wake)) {}
 
   std::optional<int> Submit(Operation &operation) override;
+  // Dies if it is not in flight, which nobody may do.
   void Cancel(Operation &operation) override;
   Inbox &inbox() override { return inbox_; }
 

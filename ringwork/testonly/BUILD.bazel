@@ -15,6 +15,7 @@ cc_library(
         "//ringwork:io",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:any_invocable",
+        "@absl//absl/log:check",
     ],
 )
 

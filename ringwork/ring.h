@@ -53,8 +53,8 @@ class Ring : public Io {
   Inbox &inbox() override { return blocking_.inbox(); }
 
   // Submits all that was started, waits until something has finished or `wake`
-  // is written, and runs the coroutines that waited for what has finished. It
-  // also returns after a signal.
+  // is written, and runs the coroutines that waited for what has finished, and
+  // then those that were put off (Turns). It also returns after a signal.
   absl::Status RunOnce();
 
  private:
@@ -82,7 +82,8 @@ class Ring : public Io {
   // its end.
   void WatchWake();
 
-  // Has the ring do what has come to it, and waits for one completion.
+  // Has the ring do what has come to it, and waits for one completion
+  // unless a coroutine is put off.
   absl::Status SubmitAndWait();
   // Takes one completion of `ring_`.
   absl::Status Handle(const io_uring_cqe &completion);

@@ -153,7 +153,10 @@ absl::Status Ring::SubmitAndWait() {
     }
     FillRing();
   }
-  int submitted = io_uring_submit_and_wait(&ring_, 1);
+  // With a coroutine put off it only looks.
+  int submitted = turns().any_put_off()
+                      ? io_uring_submit_and_get_events(&ring_)
+                      : io_uring_submit_and_wait(&ring_, 1);
   if (submitted < 0 && submitted != -EINTR) {
     return bedrock::ErrnoToStatus(-submitted, "io_uring_submit_and_wait");
   }
@@ -187,6 +190,7 @@ absl::Status Ring::RunOnce() {
     io_uring_cqe_seen(&ring_, next);
     RETURN_IF_ERROR(Handle(completion));
   }
+  turns().RunPutOff();
   return absl::OkStatus();
 }
 

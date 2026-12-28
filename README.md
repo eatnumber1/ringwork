@@ -36,6 +36,12 @@ because Abseil's macros say `return`, which a coroutine cannot.
 `ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
 running kernel cannot do goes to another `Io`.
 
+`ringwork/turns.h` has `Turns`, which limits how long a coroutine has the
+thread. One that goes on without ever waiting, as a loop does whose answers are
+all there, gives the thread back after 128 `co_await`s and the like, and goes on
+once the ring has looked for what else has finished. It does not limit what a
+coroutine computes between two of them.
+
 `ringwork/pool.h` has that one: `PoolIo`, through which one thread uses the
 threads of a
 [BlockingPool](https://github.com/eatnumber1/bedrock/blob/main/bedrock/blocking_pool.md)

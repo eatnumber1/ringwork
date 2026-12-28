@@ -5,9 +5,10 @@
 //   ASSIGN_OR_RETURN(std::unique_ptr<bedrock::BlockingPool> pool,
 //                    bedrock::BlockingPool::Create("blocking"));
 //
-//   // On each thread that runs coroutines:
+//   // On each thread:
 //   Inbox inbox([&] { ... make this thread call inbox.FinishAnswered() ... });
 //   PoolIo io(*pool, inbox);
+//   ... io.turns().RunPutOff() ...  // For requests on `io` itself (turns.h).
 #ifndef RINGWORK_POOL_H_
 #define RINGWORK_POOL_H_
 
