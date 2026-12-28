@@ -16,3 +16,12 @@ style_checks_test(
     ],
     unordered_walk_sites = "lint/unordered_walk_sites.txt",
 )
+
+# For //docs/rules:agents.
+exports_files(
+    [
+        "AGENTS.md",
+        "MODULE.bazel",
+    ],
+    visibility = ["//docs/rules:__pkg__"],
+)

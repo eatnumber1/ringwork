@@ -5,7 +5,7 @@ bazel_dep(name = "abseil-cpp", version = "20260817.0", repo_name = "absl")
 bazel_dep(name = "bedrock")
 bazel_dep(name = "googletest", version = "1.18.0.bcr.1")
 bazel_dep(name = "liburing", version = "2.15")
-bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.25")
 
 # https://github.com/eatnumber1/bedrock. A project that depends on this one has
@@ -14,6 +14,15 @@ git_override(
     module_name = "bedrock",
     commit = "13f3aa27b070197b06eaf7313cd911607ec3225a",
     remote = "https://github.com/eatnumber1/bedrock.git",
+)
+
+# https://github.com/eatnumber1/groundrules, the rules in AGENTS.md. A dev
+# dependency: a project that depends on this one gets none of it.
+bazel_dep(name = "groundrules", dev_dependency = True)
+git_override(
+    module_name = "groundrules",
+    commit = "fd37e6952e8f0a872f19f0b6e1f995a9b1c45c6c",
+    remote = "https://github.com/eatnumber1/groundrules.git",
 )
 
 # The compiler. Without these lines Bazel takes the machine's, without a word.

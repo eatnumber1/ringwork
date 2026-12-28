@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Here and not in the root package, which a project that depends on this one
+# reads too: it has no groundrules.
+load("@groundrules//groundrules:defs.bzl", "agents_page")
+
+# AGENTS.md, and the tests that keep it right (README.md).
+agents_page(
+    name = "agents",
+    page = "//:AGENTS.md",
+    template = "_agents.md",
+)
