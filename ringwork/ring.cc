@@ -3,13 +3,17 @@
 
 #include <liburing.h>
 #include <liburing/io_uring.h>
+#include <sys/mman.h>
 #include <sys/poll.h>
+#include <sys/types.h>
 
 #include <cerrno>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <utility>
 
+#include "absl/base/nullability.h"
 #include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/status_macros.h"
@@ -26,14 +30,34 @@ absl::StatusOr<std::unique_ptr<Ring>> Ring::Create(
     absl::AnyInvocable<void()> on_wake) {
   // DEFER_TASKRUN: completions are handled when RunOnce waits, and do not
   // interrupt the thread. SUBMIT_ALL: a bad entry does not hold up the others.
+  // NO_MMAP: the memory that the ring shares with the kernel is ours, and no
+  // mapping of the ring's file. Such a mapping would keep the ring, and with it
+  // a FUSE connection whose commands are on it, after a kill of this process
+  // for as long as any task still has its memory.
+  io_uring_params params = {};
+  params.flags = IORING_SETUP_SINGLE_ISSUER | IORING_SETUP_DEFER_TASKRUN |
+                 IORING_SETUP_SUBMIT_ALL | IORING_SETUP_SQE128 |
+                 IORING_SETUP_NO_MMAP;
+  ssize_t size = io_uring_memory_size_params(entries, &params);
+  if (size < 0) {
+    return bedrock::ErrnoToStatus(static_cast<int>(-size),
+                                  "io_uring_memory_size_params");
+  }
+  auto length = static_cast<size_t>(size);
+  ASSIGN_OR_RETURN(
+      void *absl_nonnull mapped,
+      bedrock::syscalls::mmap(nullptr, length, PROT_READ | PROT_WRITE,
+                              MAP_PRIVATE | MAP_ANONYMOUS,
+                              bedrock::FileDescriptor(), 0));
+  Memory memory(mapped, {.size = length});
   io_uring made = {};
-  int error = io_uring_queue_init(
-      entries, &made,
-      IORING_SETUP_SINGLE_ISSUER | IORING_SETUP_DEFER_TASKRUN |
-          IORING_SETUP_SUBMIT_ALL | IORING_SETUP_SQE128);
-  if (error < 0) return bedrock::ErrnoToStatus(-error, "io_uring_queue_init");
+  int error =
+      io_uring_queue_init_mem(entries, &made, &params, memory.get(), length);
+  if (error < 0) {
+    return bedrock::ErrnoToStatus(-error, "io_uring_queue_init_mem");
+  }
   std::unique_ptr<Ring> ring(
-      new Ring(made, blocking, wake, std::move(on_wake)));
+      new Ring(std::move(memory), made, blocking, wake, std::move(on_wake)));
   ring->known_.reset(io_uring_get_probe_ring(&ring->ring_));
   if (ring->known_ == nullptr) {
     return bedrock::UnimplementedErrorBuilder()
@@ -41,6 +65,11 @@ absl::StatusOr<std::unique_ptr<Ring>> Ring::Create(
   }
   ring->WatchWake();
   return ring;
+}
+
+void Ring::Unmap::operator()(void *absl_nonnull memory) const {
+  bedrock::LogIfFailed(bedrock::syscalls::munmap(memory, size),
+                       "the memory of a ring");
 }
 
 Ring::~Ring() { io_uring_queue_exit(&ring_); }

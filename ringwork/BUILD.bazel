@@ -224,6 +224,7 @@ cc_test(
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
+        "@bedrock//bedrock:proc_file",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@googletest//:gtest",
