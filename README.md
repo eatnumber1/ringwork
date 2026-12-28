@@ -42,6 +42,10 @@ all there, gives the thread back after 128 `co_await`s and the like, and goes on
 once the ring has looked for what else has finished. It does not limit what a
 coroutine computes between two of them.
 
+`ringwork/poll_ring.h` has `PollRing`, for a system that gives a program no
+io_uring, as many do to containers or to all but root. It waits with poll(2) for
+pipes, sockets and devices, and the rest goes to another `Io`.
+
 `ringwork/pool.h` has that one: `PoolIo`, through which one thread uses the
 threads of a
 [BlockingPool](https://github.com/eatnumber1/bedrock/blob/main/bedrock/blocking_pool.md)
@@ -60,7 +64,8 @@ that the test says, and `Choices`, which goes through every such order.
 `ringwork/proof` proves `Shielded`, `WhenAll` and `Generator` for every answer
 of the kernel, with crux-llvm and
 [bedrock's proof rules](https://github.com/eatnumber1/bedrock#proofs). Each
-proof fixes the order of the answers and the moment of a cancellation.
+proof fixes the order of the answers and the moment of a cancellation. It also
+proves that a `PollRing` answers each operation that it holds once.
 
 A cancellation asks for an early end and never drops anything: the kernel may
 still write to a buffer, so each operation is waited for.

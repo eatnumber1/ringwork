@@ -8,6 +8,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 exports_files(
     [
         "co.h",
+        "held_operations.cc",
         "io.cc",
         "pool_lists.cc",
         "turns.cc",
@@ -148,6 +149,62 @@ cc_library(
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
+        "@liburing",
+    ],
+)
+
+# What a poll ring has in flight, without its system calls: what a proof can
+# follow.
+cc_library(
+    name = "held_operations",
+    srcs = ["held_operations.cc"],
+    hdrs = ["held_operations.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [":io"],
+)
+
+cc_library(
+    name = "poll_ring",
+    srcs = ["poll_ring.cc"],
+    hdrs = ["poll_ring.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":held_operations",
+        ":io",
+        "@absl//absl/functional:any_invocable",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@absl//absl/time",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@liburing",
+    ],
+)
+
+cc_test(
+    name = "poll_ring_test",
+    size = "small",
+    srcs = ["poll_ring_test.cc"],
+    deps = [
+        ":co",
+        ":io",
+        ":poll_ring",
+        ":syscalls",
+        ":turns",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock:syscalls_process",
+        "@bedrock//bedrock:thread",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
         "@liburing",
     ],
 )
