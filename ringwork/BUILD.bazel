@@ -220,6 +220,7 @@ cc_test(
         ":co",
         ":io",
         ":ring",
+        ":syscalls",
         "//ringwork/testonly:fake_io",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",

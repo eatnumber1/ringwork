@@ -70,12 +70,11 @@ ringwork/ring.h|class Ring : public Io {|cppcoreguidelines-special-member-functi
 ringwork/ring_test.cc|<file scope>|pointer_without_nullability|1
 ringwork/ring_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/ring_test.cc|SetUp|raw_syscall|1
-ringwork/ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/ring_test.cc|TEST_F|bugprone-unchecked-optional-access|3
 ringwork/ring_test.cc|TEST_F|const_local_value|1
-ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-capturing-lambda-coroutines|3
-ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|3
-ringwork/ring_test.cc|TEST_F|misc-include-cleaner|3
+ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-capturing-lambda-coroutines|2
+ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|2
+ringwork/ring_test.cc|TEST_F|misc-include-cleaner|1
 ringwork/ring_test.cc|TEST_F|raw_syscall|1
 ringwork/ring_test.cc|Write|raw_syscall|1
 ringwork/ring_test.cc|class RingTest : public ::testing::Test {|cppcoreguidelines-special-member-functions|1

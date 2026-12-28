@@ -63,6 +63,9 @@ absl::StatusOr<std::unique_ptr<Ring>> Ring::Create(
     return bedrock::UnimplementedErrorBuilder()
            << "The kernel does not say what its ring does";
   }
+  // Saves a look-up of the ring's descriptor in each system call. Without it
+  // the ring does the same, so a failure is no matter.
+  io_uring_register_ring_fd(&ring->ring_);
   ring->WatchWake();
   return ring;
 }
@@ -72,6 +75,17 @@ void Ring::Unmap::operator()(void *absl_nonnull memory) const {
                        "the memory of a ring");
 }
 
+absl::Status Ring::RegisterFile(const bedrock::FileDescriptor &fd) {
+  RingEntry entry = {};
+  entry.SetFd(fd);
+  int number = entry.sqe.fd;
+  if (int error = io_uring_register_files(&ring_, &number, 1); error < 0) {
+    return bedrock::ErrnoToStatus(-error, "io_uring_register_files");
+  }
+  registered_ = number;
+  return absl::OkStatus();
+}
+
 Ring::~Ring() { io_uring_queue_exit(&ring_); }
 
 std::optional<RingEntry> Ring::EntryFor(const Operation &operation) const {
@@ -79,6 +93,15 @@ std::optional<RingEntry> Ring::EntryFor(const Operation &operation) const {
   if (!entry.has_value() ||
       io_uring_opcode_supported(known_.get(), entry->sqe.opcode) == 0) {
     return std::nullopt;
+  }
+  // Not for the others: those that take a directory's descriptor refuse a
+  // registered one with EBADF (io_uring/openclose.c:__io_openat_prep, Linux
+  // v6.18).
+  if (entry->sqe.opcode == IORING_OP_URING_CMD &&
+      registered_ == entry->sqe.fd) {
+    // Its place among the registered files.
+    entry->sqe.fd = 0;
+    entry->sqe.flags |= IOSQE_FIXED_FILE;
   }
   io_uring_sqe_set_data(&entry->sqe, const_cast<Operation *>(&operation));
   return entry;

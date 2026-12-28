@@ -40,6 +40,13 @@ class Ring : public Io {
   // buffers until it has finished.
   ~Ring() override;
 
+  // Keeps the file of `fd` for the commands to its driver
+  // (IORING_OP_URING_CMD), so that the kernel need not look `fd` up and count a
+  // use of the file for each. Once for a ring, and `fd` stays open for as long
+  // as the ring is used. The kernel then lets go of the file only once all that
+  // is in flight on the ring has ended, also after a kill.
+  absl::Status RegisterFile(const bedrock::FileDescriptor &fd);
+
   std::optional<int> Submit(Operation &operation) override;
   void Cancel(Operation &operation) override;
   // That of `blocking`, so `on_wake` has it finish what is answered.
@@ -88,6 +95,8 @@ class Ring : public Io {
   absl::AnyInvocable<void()> on_wake_;
   absl_nullable std::unique_ptr<io_uring_probe, decltype(&io_uring_free_probe)>
       known_{nullptr, &io_uring_free_probe};
+  // The number of RegisterFile's descriptor.
+  std::optional<int> registered_;
   // In the order they were started. A cancellation is behind its operation, so
   // it cannot meet a later one at the same address.
   std::deque<RingEntry> waiting_;
