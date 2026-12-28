@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Where the operations of a thread pool are, from Submit to Finish. Nothing
-// here locks: the pool makes each call under a lock (ringwork/pool.h), but for
-// those on the list that TakeAll gives, which only the Io's thread has. So what
-// its threads do is some sequence of these calls.
+// Where the operations are that wait for an Event, and those that an Inbox has
+// answers for. Nothing here locks: those two make each call under a lock, but
+// for the calls on the list that TakeAll gives, which only the Io's thread has.
+// So what their threads do is some sequence of these calls.
 // ringwork/proof/pool_lists_test.cc proves them.
 #ifndef RINGWORK_POOL_LISTS_H_
 #define RINGWORK_POOL_LISTS_H_
@@ -28,15 +28,14 @@ class OperationList {
   Operation *absl_nullable last_ = nullptr;
 };
 
-// The operations that no thread has begun.
+// The operations that nobody has answered.
 class WaitingOperations {
  public:
   bool empty() const { return list_.empty(); }
   void Add(Operation &operation);
-  // The one that has waited longest, for the caller to carry out, or null.
+  // The one that has waited longest, for the caller to answer, or null.
   Operation *absl_nullable Take();
-  // Takes `operation` out if it still waits. False when a thread has it, or
-  // had it.
+  // Takes `operation` out if it still waits. False when Take gave it.
   bool Withdraw(Operation &operation);
 
  private:

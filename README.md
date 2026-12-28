@@ -36,9 +36,12 @@ because Abseil's macros say `return`, which a coroutine cannot.
 `ringwork/ring.h` has `Ring`, the io_uring of one thread. What a ring or the
 running kernel cannot do goes to another `Io`.
 
-`ringwork/pool.h` has that one: `ThreadPool`, threads of our own, each with its
-own umask, and `PoolIo`, through which one thread uses them. A call runs on a
-thread of the pool, and its coroutine goes on where it was.
+`ringwork/pool.h` has that one: `PoolIo`, through which one thread uses the
+threads of a
+[BlockingPool](https://github.com/eatnumber1/bedrock/blob/main/bedrock/blocking_pool.md)
+of bedrock's. A call runs on a thread of the pool, and its coroutine goes on
+where it was. The pool has as many threads as there are calls that block, so a
+call may wait for a later one, as for a lock.
 
 `ringwork/event.h` has `Event`, for what one request does and others wait for,
 on any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the

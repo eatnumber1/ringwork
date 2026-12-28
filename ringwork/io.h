@@ -13,6 +13,7 @@
 
 #include "absl/base/nullability.h"
 #include "absl/functional/function_ref.h"
+#include "bedrock/blocking_pool.h"
 #include "bedrock/fd.h"
 #include "bedrock/span_of.h"
 
@@ -89,10 +90,12 @@ class Operation {
     // The others of the list that it is in.
     Operation *absl_nullable previous = nullptr;
     Operation *absl_nullable next = nullptr;
-    // Where its answer goes.
+    // Where its answer goes, if it waits for an event.
     Inbox *absl_nullable inbox = nullptr;
-    // Whether it waits for a thread, or for the event.
+    // Whether it waits for the event.
     bool waits = false;
+    // Its call, for a thread pool.
+    std::optional<bedrock::BlockingPool::Work> work = std::nullopt;
     // What Finish is to be given, once there is an answer.
     int result = 0;
   };

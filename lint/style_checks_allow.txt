@@ -43,7 +43,6 @@ ringwork/co_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|10
 ringwork/io.cc|Scope::Cancel|misc-no-recursion|1
 ringwork/io.h|<file scope>|cppcoreguidelines-special-member-functions|4
 ringwork/io.h|class Operation {|cppcoreguidelines-special-member-functions|1
-ringwork/pool.h|<file scope>|cppcoreguidelines-special-member-functions|2
 ringwork/pool.h|class PoolIo final : public Io {|cppcoreguidelines-special-member-functions|1
 ringwork/pool_ring_test.cc|<file scope>|capturing_mutating_lambda|1
 ringwork/pool_ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
@@ -51,12 +50,10 @@ ringwork/pool_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/pool_test.cc|<file scope>|misc-include-cleaner|1
 ringwork/pool_test.cc|FinishSome|misc-include-cleaner|1
 ringwork/pool_test.cc|Pool|pointer_without_nullability|1
-ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-capturing-lambda-coroutines|2
-ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|2
-ringwork/pool_test.cc|TEST_F|misc-include-cleaner|2
+ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/pool_test.cc|TEST_F|readability-math-missing-parentheses|1
 ringwork/pool_test.cc|Wait|bugprone-unchecked-optional-access|1
-ringwork/pool_unshare_test.cc|<file scope>|misc-use-internal-linkage|1
+ringwork/pool_refused_test.cc|<file scope>|misc-use-internal-linkage|1
 ringwork/proof/co_proof_test.cc|AnyAnswer|cppcoreguidelines-avoid-magic-numbers|2
 ringwork/proof/co_proof_test.cc|Both|const_local_value|1
 ringwork/proof/co_proof_test.cc|ProveBoth|bugprone-unchecked-optional-access|2

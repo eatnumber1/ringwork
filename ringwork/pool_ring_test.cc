@@ -9,6 +9,7 @@
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
+#include "bedrock/blocking_pool.h"
 #include "bedrock/fd.h"
 #include "bedrock/syscalls.h"
 #include "bedrock/testonly/assert_ok_and_assign.h"
@@ -57,8 +58,8 @@ Co<bool> Both(Ran &ran) {
 }
 
 TEST(PoolRingTest, ARingWaitsForItselfAndForThePool) {
-  ASSERT_OK_AND_ASSIGN(std::unique_ptr<ThreadPool> pool,
-                       ThreadPool::Create({.name = "pool", .threads = 1}));
+  ASSERT_OK_AND_ASSIGN(std::unique_ptr<bedrock::BlockingPool> pool,
+                       bedrock::BlockingPool::Create("pool"));
   ASSERT_OK_AND_ASSIGN(bedrock::FileDescriptor answered,
                        bedrock::syscalls::eventfd(0));
   Inbox inbox([&] {
@@ -86,8 +87,8 @@ TEST(PoolRingTest, ARingWaitsForItselfAndForThePool) {
 Co<absl::Status> WaitFor(Event &event) { co_return co_await event.Wait(); }
 
 TEST(PoolRingTest, ARingWaitsForAnEventOfAnotherThread) {
-  ASSERT_OK_AND_ASSIGN(std::unique_ptr<ThreadPool> pool,
-                       ThreadPool::Create({.name = "pool", .threads = 1}));
+  ASSERT_OK_AND_ASSIGN(std::unique_ptr<bedrock::BlockingPool> pool,
+                       bedrock::BlockingPool::Create("pool"));
   ASSERT_OK_AND_ASSIGN(bedrock::FileDescriptor answered,
                        bedrock::syscalls::eventfd(0));
   Inbox inbox([&] {
