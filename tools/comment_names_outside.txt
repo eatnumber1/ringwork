@@ -1,0 +1,6 @@
+# The names of other projects that the comments of our C++ write, for the check
+# comment_names: `NAME<tab>where it comes from`. The check refuses a row that no
+# comment uses. The list grows with the names that comments cite.
+# shrink-only: no
+BorrowedFd	bedrock, bedrock/fd.h
+RealtimeSanitizer	LLVM, clang/docs/RealtimeSanitizer.rst

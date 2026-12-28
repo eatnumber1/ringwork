@@ -3,6 +3,7 @@
 # readability-function-cognitive-complexity the function's complexity. A finding
 # that is not here fails //:style_checks_test, and so does a line that finds
 # more than there is. New code gets no line, but for the first part.
+# shrink-only: bar-count
 
 # The library's own promise and awaiter types: here is where they belong. A new
 # one gets a line, so that a review sees it.

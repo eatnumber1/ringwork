@@ -83,7 +83,7 @@ TEST_F(EventTest, ACancellationAfterSetIsTooLate) {
 }
 
 // So often, because Set meets the other thread at another place each time.
-constexpr int kTries = 200;
+constexpr int kRounds = 200;
 
 // Waits on a thread of its own, and gives how that ended.
 absl::Status WaitHere(Event &event, bool cancel, absl::Notification &started) {
@@ -104,7 +104,7 @@ absl::Status WaitHere(Event &event, bool cancel, absl::Notification &started) {
 // What ThreadSanitizer looks at: a wait, its cancellation and Set on different
 // threads, and a plain variable that Set publishes.
 TEST(EventThreadsTest, CrossesThreads) {
-  for (int i = 0; i < kTries; ++i) {
+  for (int i = 0; i < kRounds; ++i) {
     bool cancel = i % 2 == 0;
     Event event;
     int published = 0;
