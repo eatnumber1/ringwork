@@ -1,0 +1,7 @@
+# What the tests run of ringwork/ (`bazel coverage //ringwork/...`), which no
+# change may lower (README.md, "Submitting a change"). The program that compares
+# the report with it refuses that.
+# shrink-only: no
+ringwork/ lines 97.57 branches 96.59
+# Only the realtime sanitizer's build has it.
+unmeasured ringwork/rtsan_setup.cc
