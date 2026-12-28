@@ -197,6 +197,7 @@ cc_library(
         ":held_operations",
         ":io",
         ":loop_io",
+        "@absl//absl/base:core_headers",
         "@absl//absl/functional:any_invocable",
         "@absl//absl/status",
         "@absl//absl/status:status_macros",
@@ -315,6 +316,7 @@ cc_library(
     testonly = True,
     deps = [
         ":event",
+        ":make_loop_io",
         ":pool",
         ":ring",
         ":syscalls",
