@@ -12,6 +12,7 @@ package(default_testonly = 1)
 cc_test(
     name = "pool_lists_test",
     size = "small",
+    timeout = "short",
     srcs = ["pool_lists_test.cc"],
     deps = [
         ":pool_lists_named",
@@ -195,6 +196,7 @@ proof(
 cc_test(
     name = "held_operations_test",
     size = "small",
+    timeout = "short",
     srcs = ["held_operations_test.cc"],
     deps = [
         ":held_operations_named",
@@ -482,6 +484,7 @@ _PROOFS = [
 cc_test(
     name = "co_proof_test",
     size = "small",
+    timeout = "short",
     srcs = ["co_proof_test.cc"],
     deps = _PROOF_DEPS + [":%s_named" % row[0] for row in _PROOFS] + [
         "@bedrock//bedrock/proof:proved_test",

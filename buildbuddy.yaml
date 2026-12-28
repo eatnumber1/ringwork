@@ -61,6 +61,6 @@ actions:
       # How much of the library the tests run, which must not fall below
       # ringwork/coverage_floor.txt.
       - run: bazel coverage --keep_going //ringwork/... || echo "FAILED coverage" | tee -a /tmp/failed
-      - run: (git show origin/main:ringwork/coverage_floor.txt || true) >/tmp/old_floor && git ls-files >/tmp/sources
+      - run: git show origin/main:ringwork/coverage_floor.txt >/tmp/old_floor && git ls-files >/tmp/sources
       - run: bazel run @bedrock//tools/coverage:coverage_floor -- "$(bazel info output_path)/_coverage/_coverage_report.dat" "$PWD/ringwork/coverage_floor.txt" /tmp/old_floor /tmp/sources || echo "FAILED coverage_floor" | tee -a /tmp/failed
       - run: if [[ -e /tmp/failed ]]; then cat /tmp/failed; exit 1; fi
