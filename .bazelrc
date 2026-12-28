@@ -119,6 +119,18 @@ import %workspace%/buildbuddy.bazelrc
 
 try-import %workspace%/user.bazelrc
 
+# `bazel coverage //...` measures the code of ringwork/, with clang's own
+# counters (source-based coverage).
+coverage --combined_report=lcov
+coverage --instrumentation_filter=^//ringwork[/:]
+# Without these two Bazel takes the counters for gcov's and finds none.
+coverage --experimental_use_llvm_covmap
+coverage --experimental_generate_llvm_lcov
+# A count that two threads raise at once is lost without it, and llvm-cov then
+# shows a branch as a negative number.
+coverage --copt=-fprofile-update=atomic
+coverage --per_file_copt=external/.*@-fno-profile-instr-generate,-fno-coverage-mapping
+
 # The address and undefined-behaviour sanitizers in one build.
 build:sanitize --strip=never
 build:sanitize --copt=-fsanitize=address,undefined
