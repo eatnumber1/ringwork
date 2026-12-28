@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Coroutines whose operations finish on a ring, or wherever an Io sends them.
+load("@bedrock//test/qemu:wrapper_calls.bzl", "wrapped_cc_test")
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@bedrock//tools/blocking:blocking_calls.bzl", "blocking_calls_test")
 load("@bedrock//tools/bounded:bounded_work.bzl", "bounded_work_test")
@@ -564,12 +565,13 @@ cc_test(
 )
 
 # Apart, because it replaces unshare(2) for the whole program.
-cc_test(
+wrapped_cc_test(
     name = "pool_refused_test",
     size = "small",
     timeout = "short",
     srcs = ["pool_refused_test.cc"],
     linkopts = ["-Wl,--wrap=_ZN7bedrock8syscalls7unshareEi"],
+    wrappers = "suite",
     deps = [
         ":co",
         ":inbox",
@@ -582,6 +584,7 @@ cc_test(
         "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@bedrock//bedrock/testonly:wrapper_calls",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
