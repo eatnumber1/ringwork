@@ -76,7 +76,6 @@ ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-capturing-lambda-coroutines
 ringwork/ring_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|3
 ringwork/ring_test.cc|TEST_F|misc-include-cleaner|3
 ringwork/ring_test.cc|TEST_F|raw_syscall|1
-ringwork/ring_test.cc|Write|misc-include-cleaner|1
 ringwork/ring_test.cc|Write|raw_syscall|1
 ringwork/ring_test.cc|class RingTest : public ::testing::Test {|cppcoreguidelines-special-member-functions|1
 ringwork/ring_test.cc|class RingTest : public ::testing::Test {|cppcoreguidelines-virtual-class-destructor|1

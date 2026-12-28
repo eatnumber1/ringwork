@@ -13,8 +13,7 @@
 
 namespace co {
 
-// For what one request does and others need too, such as the first open of a
-// file:
+// For what one request does and others need, such as the first open of a file:
 //
 //   // The one that does it, on success and on failure:
 //   registered->Set();

@@ -25,8 +25,8 @@ class Scope;
 // An entry of a ring that has 128-byte ones (IORING_SETUP_SQE128), as Ring's
 // are: FUSE's commands need the room.
 struct RingEntry {
-  static constexpr size_t kSize = 128;
-  static constexpr size_t kCommandSize = 80;
+  static constexpr size_t kSize = 128;  // linux/io_uring.h, IORING_SETUP_SQE128
+  static constexpr size_t kCommandSize = 80;  // linux/io_uring.h, sqe.cmd
 
   // What the command of an IORING_OP_URING_CMD is written to: `sqe.cmd`, which
   // goes on through `rest`.

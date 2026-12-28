@@ -161,9 +161,9 @@ cc_library(
     ],
 )
 
-# No system call here blocks the thread of the ring in what it calls, as far as no
-# pointer hides it: what an Io does is not followed. The other libraries have no
-# coroutine: co.h is templates, which their users' tests read.
+# No system call here blocks the thread of the ring in what it calls, as far as
+# no pointer hides it: what an Io does is not followed. The other libraries have
+# no coroutine: co.h is templates, which their users' tests read.
 blocking_calls_test(
     name = "blocking_calls_test",
     dep = ":syscalls",

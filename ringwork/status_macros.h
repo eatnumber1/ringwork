@@ -12,6 +12,7 @@
 //
 // All that Abseil says about its own holds for these too, such as the third
 // argument of the second. A Generator ends with the error as its status().
+
 #ifndef RINGWORK_STATUS_MACROS_H_
 #define RINGWORK_STATUS_MACROS_H_
 

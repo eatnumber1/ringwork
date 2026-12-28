@@ -51,7 +51,7 @@ int Answer(const absl::StatusOr<Size> &size) {
 // read(2): the most that one call transfers. It fits in an entry and in an
 // answer.
 unsigned Count(size_t count) {
-  constexpr size_t kMost = 0x7ffff000;
+  constexpr size_t kMost = 0x7ffff000;  // read(2), NOTES
   return static_cast<unsigned>(std::min(count, kMost));
 }
 

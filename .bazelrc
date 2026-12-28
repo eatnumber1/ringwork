@@ -79,6 +79,16 @@ build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-switch-enum
 # -Wcovered-switch-default: the exhaustive-switches rule asks for a default on
 #   a switch over an enum that is not ours (Linux, libc)
 build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-covered-switch-default
+# -Wlifetime-safety: new in clang 23 and still wrong about a parameter that is a
+#   reference to a container: it calls the reference dangling once the container
+#   grows
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-lifetime-safety
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-lifetime-safety-suggestions
+# -Wlifetime-safety-lifetimebound-violation: it calls a lifetimebound parameter
+#   wrong where the constructor keeps only what a member function took out of it
+#   (Request in ringwork/co.h)
+build --per_file_copt=\
+.*,-external/.*,-\\x40.*@-Wno-lifetime-safety-lifetimebound-violation
 # -Wc2y-extensions: __COUNTER__ inside the Abseil macros
 build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c2y-extensions
 
@@ -91,6 +101,13 @@ build --per_file_copt=\
 .*(_test|_guest)[^/]*\\.(cc|h),-external/.*,-\\x40.*@-Wno-global-constructors
 build --linkopt -Wl,--fatal-warnings
 build --dynamic_mode=off
+# The programs that a step runs load no library of the machine.
+build --host_features=fully_static_link
+
+# The checks of the shared rules, on each target that is built (README.md, "The
+# rules"), and what they let pass.
+build --aspects=@bedrock//checks:defs.bzl%source_checks
+build --@bedrock//checks:exceptions=//:source_checks.txt
 
 test --test_output=errors
 
@@ -135,10 +152,10 @@ build:rtsan --copt=-fsanitize=realtime
 build:rtsan --copt=-g
 build:rtsan --linkopt=-fsanitize=realtime
 build:rtsan --custom_malloc=//ringwork:rtsan_setup
-# Here, though BuildBuddy builds them: its executors are short of large pages, so
-# the kernel moves pages about, and a thread that touches one meanwhile waits.
-# That is no fault of a coroutine, but the count of its waits has it: one run of
-# co_test in 10 failed there.
+# Here, though BuildBuddy builds them: its executors are short of large pages,
+# so the kernel moves pages about, and a thread that touches one meanwhile
+# waits. That is no fault of a coroutine, but the count of its waits has it: one
+# run of co_test in 10 failed there.
 build:rtsan --strategy=TestRunner=sandboxed,local
 # As above, no proofs. The flag has no value for this sanitizer.
 build:rtsan --@bedrock//tools/build_settings:sanitizer=asan

@@ -12,6 +12,7 @@
 //
 // None creates a file with a mode: that needs the caller's umask, which a ring
 // cannot have for one operation. Use Blocking, and set it on that thread.
+
 #ifndef RINGWORK_SYSCALLS_H_
 #define RINGWORK_SYSCALLS_H_
 

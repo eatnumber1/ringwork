@@ -12,6 +12,7 @@
 //
 // All coroutines of a request run on one thread, the one that calls
 // Request::Start and Operation::Finish.
+
 #ifndef RINGWORK_CO_H_
 #define RINGWORK_CO_H_
 
