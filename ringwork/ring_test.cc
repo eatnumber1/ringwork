@@ -3,6 +3,7 @@
 
 #include <fcntl.h>
 #include <liburing.h>
+#include <liburing/io_uring.h>
 #include <poll.h>
 #include <unistd.h>
 
@@ -33,6 +34,7 @@
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
 #include "ringwork/io.h"
+#include "ringwork/syscalls.h"
 #include "ringwork/testonly/fake_io.h"
 
 namespace co {
@@ -62,6 +64,27 @@ Co<Number> Read(int fd, char &byte) {
         io_uring_prep_read(&entry.sqe, fd, &byte, 1, 0);
       },
       [] { return kCalled; });
+}
+
+constexpr std::byte kAllBits{0xff};
+
+// A command that fills its room in the entry.
+Co<Number> Command(const bedrock::FileDescriptor &device) {
+  co_return co_await OnRing(
+      "command",
+      [&](RingEntry &entry) {
+        io_uring_prep_rw(IORING_OP_URING_CMD, &entry.sqe, -1, nullptr, 0, 0);
+        entry.SetFd(device);
+        std::ranges::fill(entry.command(), kAllBits);
+      },
+      [] { return -EOPNOTSUPP; });
+}
+
+// What an entry of a ring calls it.
+int NumberOf(const bedrock::FileDescriptor &fd) {
+  RingEntry entry = {};
+  entry.SetFd(fd);
+  return entry.sqe.fd;
 }
 
 int ErrnoOf(const Number &number) {
@@ -200,20 +223,57 @@ TEST_F(RingTest, CarriesACommandOfADriver) {
   absl::StatusOr<bedrock::FileDescriptor> null =
       bedrock::syscalls::openat(bedrock::DirFd::kCwd, "/dev/null", O_RDWR);
   ASSERT_THAT(null, IsOk());
-  auto call = [&]() -> Co<Number> {
-    co_return co_await OnRing(
-        "null command",
-        [&](RingEntry &entry) {
-          io_uring_prep_rw(IORING_OP_URING_CMD, &entry.sqe, -1, nullptr, 0, 0);
-          entry.SetFd(*null);
-          std::ranges::fill(entry.command(), std::byte{0xff});
-        },
-        [] { return -EOPNOTSUPP; });
-  };
-  Request<Number> request(*ring_, call());
+  Request<Number> request(*ring_, Command(*null));
   request.Start();
   RunToEnd(request);
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(0)));
+}
+
+// Another file, one that takes no command, has its number by then.
+TEST_F(RingTest, CommandsReachTheRegisteredFile) {
+  absl::StatusOr<bedrock::FileDescriptor> null =
+      bedrock::syscalls::openat(bedrock::DirFd::kCwd, "/dev/null", O_RDWR);
+  ASSERT_THAT(null, IsOk());
+  ASSERT_THAT(ring_->RegisterFile(*null), IsOk());
+  int number = NumberOf(*null);
+  *null = bedrock::FileDescriptor();
+  absl::StatusOr<bedrock::FileDescriptor> other =
+      bedrock::syscalls::eventfd(0);
+  ASSERT_THAT(other, IsOk());
+  ASSERT_THAT(NumberOf(*other), Eq(number));
+  Request<Number> request(*ring_, Command(*other));
+  request.Start();
+  RunToEnd(request);
+  EXPECT_THAT(request.result(), Optional(IsOkAndHolds(0)));
+}
+
+TEST_F(RingTest, CommandsReachAFileThatIsNotTheRegisteredOne) {
+  ASSERT_THAT(ring_->RegisterFile(wake_), IsOk());
+  absl::StatusOr<bedrock::FileDescriptor> null =
+      bedrock::syscalls::openat(bedrock::DirFd::kCwd, "/dev/null", O_RDWR);
+  ASSERT_THAT(null, IsOk());
+  Request<Number> request(*ring_, Command(*null));
+  request.Start();
+  RunToEnd(request);
+  EXPECT_THAT(request.result(), Optional(IsOkAndHolds(0)));
+}
+
+// The kernel refuses a registered directory here.
+TEST_F(RingTest, OpensBelowTheRegisteredDirectory) {
+  absl::StatusOr<bedrock::FileDescriptor> dev = bedrock::syscalls::openat(
+      bedrock::DirFd::kCwd, "/dev", O_RDONLY | O_DIRECTORY);
+  ASSERT_THAT(dev, IsOk());
+  ASSERT_THAT(ring_->RegisterFile(*dev), IsOk());
+  Request<absl::StatusOr<bedrock::FileDescriptor>> request(
+      *ring_, syscalls::openat(*dev, "null", O_RDONLY));
+  request.Start();
+  RunToEnd(request);
+  EXPECT_THAT(request.result(), Optional(IsOk()));
+}
+
+TEST_F(RingTest, RegistersOneFile) {
+  ASSERT_THAT(ring_->RegisterFile(wake_), IsOk());
+  EXPECT_THAT(bedrock::StatusToErrno(ring_->RegisterFile(wake_)), Eq(EBUSY));
 }
 
 // A poll that goes on after each answer has two before the coroutine is
@@ -241,8 +301,8 @@ TEST_F(RingTest, FinishesAtTheLastAnswerWithTheFirst) {
 
 TEST(RingEntryTest, ACommandFillsTheEntryToItsEnd) {
   RingEntry entry = {};
-  std::ranges::fill(entry.command(), std::byte{0xff});
-  EXPECT_THAT(entry.rest, Each(Eq(std::byte{0xff})));
+  std::ranges::fill(entry.command(), kAllBits);
+  EXPECT_THAT(entry.rest, Each(Eq(kAllBits)));
   EXPECT_THAT(entry.sqe.cmd[0], Eq(0xff));
   EXPECT_THAT(entry.sqe.splice_fd_in, Eq(0));
 }
