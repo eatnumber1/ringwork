@@ -4,7 +4,7 @@
 # is testonly.
 load("@bedrock//bedrock/proof:proved_test.bzl", "planted", "proof")
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
-load("@rules_cc//cc:defs.bzl", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 package(default_testonly = 1)
 
@@ -428,5 +428,307 @@ cc_test(
     test = test,
     deps = _PROOF_DEPS,
 ) for name, test, sometimes, plants in _PROOFS]
+
+# crux-llvm does not know the thread's address of a thread_local: a proof has
+# one thread, for which the variable's own address will do.
+_THREAD_LOCAL_REWRITE = [(
+    r"(?:tail )?call .*@llvm\.threadlocal\.address\.p0\(ptr .*(@[^ ]+)\)",
+    r"getelementptr i8, ptr \1, i64 0",
+)]
+
+_READ_IN_MEMORY_DEPS = [
+    "//ringwork:co",
+    "//ringwork:io",
+    "//ringwork:read_in_memory",
+    "//ringwork:run_in_memory",
+    "@absl//absl/base:nullability",
+    "@absl//absl/status",
+    "@bedrock//bedrock:status",
+    "@googletest//:gtest",
+    "@liburing",
+]
+
+cc_test(
+    name = "read_in_memory_test",
+    size = "small",
+    srcs = ["read_in_memory_test.cc"],
+    deps = _READ_IN_MEMORY_DEPS + [
+        ":read_in_memory_named",
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+proof(
+    name = "read_in_memory",
+    errnos = True,
+    plants = [
+        planted(
+            name = "status_believed",
+            src = "//ringwork:read_in_memory.cc",
+            check = "io.waits() == gave_up",
+            library = "//ringwork:read_in_memory",
+            new = "if (!missed || status.ok()) co_return status;",
+            old = "if (!missed) co_return status;",
+        ),
+        planted(
+            name = "failed_fetch_not_told",
+            src = "//ringwork:read_in_memory.cc",
+            check = "bedrock::StatusToErrno(*result) == failure",
+            library = "//ringwork:read_in_memory",
+            new = "if (!(co_await Fetch(page)).ok()) " +
+                  "co_return absl::OkStatus();",
+            old = "CO_RETURN_IF_ERROR(co_await Fetch(page));",
+        ),
+        planted(
+            name = "never_gives_up",
+            src = "//ringwork:read_in_memory.cc",
+            check = "library.runs <= kMostCalls",
+            library = "//ringwork:read_in_memory",
+            new = "calls <= kMostCalls",
+            old = "calls < kMostCalls",
+        ),
+        planted(
+            name = "blocking_not_told",
+            src = "//ringwork:read_in_memory.cc",
+            check = "result->code() == library.says",
+            library = "//ringwork:read_in_memory",
+            new = "static_cast<void>(blocking()), status.emplace();",
+            old = "status.emplace(blocking());",
+        ),
+        planted(
+            name = "blocking_twice",
+            src = "//ringwork:read_in_memory.cc",
+            check = "!answered",
+            library = "//ringwork:read_in_memory",
+            new = "static_cast<void>(blocking()), status.emplace(blocking());",
+            old = "status.emplace(blocking());",
+        ),
+        planted(
+            name = "cancellation_not_told",
+            src = "//ringwork:read_in_memory.cc",
+            check = "bedrock::StatusToErrno(*result) == failure",
+            library = "//ringwork:read_in_memory",
+            new = "if (!((co_await Blocking([&] {\n" +
+                  "                       status.emplace(blocking());\n" +
+                  "                       return 0;\n" +
+                  "                     })).status()).ok()) " +
+                  "co_return absl::OkStatus();",
+            old = "CO_RETURN_IF_ERROR((co_await Blocking([&] {\n" +
+                  "                       status.emplace(blocking());\n" +
+                  "                       return 0;\n" +
+                  "                     })).status());",
+        ),
+        planted(
+            name = "run_during_the_wait",
+            src = "//ringwork:read_in_memory.cc",
+            check = "RunInMemory::Current() == nullptr",
+            library = "//ringwork:read_in_memory",
+            new = "RunInMemory &run = *new RunInMemory;",
+            old = "RunInMemory run;",
+        ),
+        planted(
+            name = "another_offset",
+            src = "//ringwork:read_in_memory.cc",
+            check = "Reads(fetch, library.page)",
+            library = "//ringwork:read_in_memory",
+            new = "0))",
+            old = "page.offset))",
+        ),
+        planted(
+            name = "another_file",
+            src = "//ringwork:read_in_memory.cc",
+            check = "Reads(fetch, library.page)",
+            library = "//ringwork:read_in_memory",
+            new = "bedrock::BorrowedFd file(0);",
+            old = "bedrock::BorrowedFd file(page.file);",
+        ),
+        planted(
+            name = "another_size",
+            src = "//ringwork:read_in_memory.cc",
+            check = "Reads(fetch, library.page)",
+            library = "//ringwork:read_in_memory",
+            new = "unused(1);",
+            old = "unused(page.size);",
+        ),
+        planted(
+            name = "first_page_kept",
+            src = "//ringwork:run_in_memory.h",
+            check = "Reads(fetch, library.page)",
+            new = "if (!missed_) page_ = page; missed_ = true;",
+            old = "missed_ = true;\n    page_ = page;",
+        ),
+    ],
+    rewrite = _THREAD_LOCAL_REWRITE,
+    sometimes = [
+        "failure != 0 && !cancelled",
+        "gave_up && !cancelled",
+        "cancelled",
+        "fetches == 0",
+        "result->ok()",
+    ],
+    source = "read_in_memory_test.cc",
+    strategy = "split-dfs",
+    test = "ReadInMemoryProof.TellsWhatARunWithEveryPageSaid",
+    deps = _READ_IN_MEMORY_DEPS,
+)
+
+cc_library(
+    name = "file_reads",
+    hdrs = ["file_reads.h"],
+    deps = ["@absl//absl/base:nullability"],
+)
+
+cc_library(
+    name = "file_reads_stubs",
+    srcs = ["proof_only/file_reads_stubs.cc"],
+    deps = [
+        ":file_reads",
+        "//ringwork:io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/proof:crucible",
+        "@bedrock//bedrock/proof:proved_test",
+    ],
+)
+
+_READ_IF_IN_MEMORY_DEPS = [
+    ":file_reads",
+    "//ringwork:read_in_memory",
+    "//ringwork:run_in_memory",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:span_of",
+    "@bedrock//bedrock:status",
+    "@googletest//:gtest",
+]
+
+# name, test, sometimes, plants of read_in_memory.cc (name, check, old, new).
+_READ_IF_IN_MEMORY_PROOFS = [
+    (
+        "read_in_a_run",
+        "WaitsForNoPageInARun",
+        [
+            "missed",
+            "cannot_say",
+            "got.ok()",
+        ],
+        [
+            (
+                "may_wait",
+                "no_wait.flags == RWF_NOWAIT",
+                "offset, RWF_NOWAIT);",
+                "offset, 0);",
+            ),
+            (
+                "other_errors_missed",
+                "run.missed() == missed",
+                "error == EAGAIN",
+                "error != 0",
+            ),
+            (
+                "another_file",
+                "run.page().file == asked.file",
+                ".file = file,",
+                ".file = 0,",
+            ),
+            (
+                "another_offset",
+                "run.page().offset == asked.offset",
+                ".offset = offset,",
+                ".offset = 0,",
+            ),
+            (
+                "another_size",
+                "run.page().size == asked.size",
+                ".size = data.size()}",
+                ".size = 1}",
+            ),
+            (
+                "waits_for_a_page",
+                "may_wait.calls == (cannot_say ? 1 : 0)",
+                "error != EOPNOTSUPP",
+                "error != EAGAIN",
+            ),
+            (
+                "part_of_it",
+                "asked.IsIn(no_wait)",
+                ".iov_len = data.size()",
+                ".iov_len = 1",
+            ),
+            (
+                "part_of_it_where_it_waits",
+                "asked.IsIn(may_wait)",
+                "data.size(), offset);",
+                "1, offset);",
+            ),
+            (
+                "another_answer",
+                "Tells(got, cannot_say ? may_wait : no_wait)",
+                "return got;",
+                "return data.size();",
+            ),
+        ],
+    ),
+    (
+        "read_outside_a_run",
+        "WaitsOutsideARun",
+        [
+            "got.ok()",
+            "!got.ok()",
+        ],
+        [
+            (
+                "part_of_it",
+                "asked.IsIn(may_wait)",
+                "data.size(), offset);",
+                "1, offset);",
+            ),
+        ],
+    ),
+]
+
+cc_test(
+    name = "read_if_in_memory_proof_test",
+    size = "small",
+    srcs = ["read_if_in_memory_proof_test.cc"],
+    deps = _READ_IF_IN_MEMORY_DEPS + [
+        ":%s_named" % row[0]
+        for row in _READ_IF_IN_MEMORY_PROOFS
+    ] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+[proof(
+    name = name,
+    errnos = True,
+    plants = [
+        planted(
+            name = plant,
+            src = "//ringwork:read_in_memory.cc",
+            check = check,
+            library = "//ringwork:read_in_memory",
+            new = new,
+            old = old,
+        )
+        for plant, check, old, new in plants
+    ],
+    replaced = [
+        "_ZN7bedrock8syscalls5preadERKNS_14FileDescriptorEPvml",
+        "_ZN7bedrock8syscalls7preadv2ERKNS_14FileDescriptorE" +
+        "NSt3__14spanIK5iovecLm18446744073709551615EEEli",
+    ],
+    rewrite = _THREAD_LOCAL_REWRITE,
+    sometimes = sometimes,
+    source = "read_if_in_memory_proof_test.cc",
+    stubs = [":file_reads_stubs"],
+    test = "ReadIfInMemoryProof." + test,
+    deps = _READ_IF_IN_MEMORY_DEPS,
+) for name, test, sometimes, plants in _READ_IF_IN_MEMORY_PROOFS]
 
 style_findings_here()

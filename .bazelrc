@@ -103,6 +103,9 @@ build --linkopt -Wl,--fatal-warnings
 build --dynamic_mode=off
 # The programs that a step runs load no library of the machine.
 build --host_features=fully_static_link
+# -Wcast-function-type-strict: the function that SQLite is given is cast to
+# sqlite3_syscall_ptr, void(*)(), and its API takes no other type.
+build --per_file_copt=ringwork/sqlite\\.cc@-Wno-cast-function-type-strict
 
 # The checks of the shared rules, on each target that is built (README.md, "The
 # rules"), and what they let pass.

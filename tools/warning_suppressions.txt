@@ -32,3 +32,4 @@
 ringwork/rtsan_setup.cc | #pragma clang diagnostic push | the wrappers of that file | the names are the sanitizer's and the linker's
 ringwork/rtsan_setup.cc | #pragma clang diagnostic ignored "-Wreserved-identifier" | the wrappers of that file | the names are the sanitizer's and the linker's
 ringwork/rtsan_setup.cc | #pragma clang diagnostic pop | the wrappers of that file | the names are the sanitizer's and the linker's
+.bazelrc | -Wno-cast-function-type-strict | ringwork/sqlite.cc | the function that SQLite is given is cast to sqlite3_syscall_ptr, void(*)(), and its API takes no other type

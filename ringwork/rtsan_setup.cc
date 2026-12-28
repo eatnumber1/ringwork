@@ -3,6 +3,7 @@
 // coroutine may make though RealtimeSanitizer lists them.
 #if __has_feature(realtime_sanitizer)
 
+#include <fcntl.h>
 #include <sys/syscall.h>
 
 #include <cstddef>
@@ -120,6 +121,20 @@ extern "C" void __real_free(void *absl_nullable block);
 extern "C" void __wrap_free(void *absl_nullable block);
 extern "C" void __wrap_free(void *absl_nullable block) {
   BlockOnPurpose("malloc's lock", [&] { __real_free(block); });
+}
+
+// fcntl(2) waits for nothing, but for the two that wait for a lock. The third
+// argument is whatever the caller gave, if it gave one: fcntl reads it only
+// where the command has one.
+extern "C" int __real_fcntl64(int file, int command, intptr_t argument);
+extern "C" int __wrap_fcntl64(int file, int command, intptr_t argument);
+extern "C" int __wrap_fcntl64(int file, int command, intptr_t argument) {
+  if (command == F_SETLKW || command == F_OFD_SETLKW) {
+    return __real_fcntl64(file, command, argument);
+  }
+  return BlockOnPurpose("this command does not wait", [&] {
+    return __real_fcntl64(file, command, argument);
+  });
 }
 #pragma clang diagnostic pop
 

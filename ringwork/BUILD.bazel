@@ -10,6 +10,8 @@ exports_files(
         "co.h",
         "io.cc",
         "pool_lists.cc",
+        "read_in_memory.cc",
+        "run_in_memory.h",
         "turns.cc",
     ],
     visibility = ["//ringwork/proof:__pkg__"],
@@ -36,6 +38,7 @@ cc_library(
         "-Wl,--wrap=aligned_alloc",
         "-Wl,--wrap=posix_memalign",
         "-Wl,--wrap=free",
+        "-Wl,--wrap=fcntl64",
     ],
     tags = ["manual"],
     visibility = ["//visibility:public"],
@@ -171,6 +174,83 @@ cc_library(
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@liburing",
+    ],
+)
+
+cc_library(
+    name = "run_in_memory",
+    hdrs = ["run_in_memory.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = ["@absl//absl/base:nullability"],
+)
+
+cc_library(
+    name = "read_in_memory",
+    srcs = ["read_in_memory.cc"],
+    hdrs = ["read_in_memory.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":run_in_memory",
+        ":status_macros",
+        ":syscalls",
+        "@absl//absl/base:nullability",
+        "@absl//absl/container:fixed_array",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+cc_library(
+    name = "sqlite",
+    srcs = ["sqlite.cc"],
+    hdrs = ["sqlite.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":read_in_memory",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_test(
+    name = "sqlite_test",
+    size = "small",
+    srcs = ["sqlite_test.cc"],
+    # BuildBuddy's executors have no io_uring: ENOSYS.
+    tags = ["no-remote-exec"],
+    deps = [
+        ":co",
+        ":io",
+        ":read_in_memory",
+        ":ring",
+        ":run_in_memory",
+        ":sqlite",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@sqlite//:sqlite3",
     ],
 )
 

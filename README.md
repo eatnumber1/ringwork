@@ -53,12 +53,19 @@ call may wait for a later one, as for a lock.
 on any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the
 events get their answers back to the thread that waits.
 
+`ringwork/sqlite.h` and `ringwork/read_in_memory.h` let SQLite, or another
+library that reads files itself, be called from a coroutine without a wait. A
+read of a page that is not in memory fails, the coroutine reads that page with
+io_uring, and `ReadInMemory` calls the library again: four times at the most,
+and then once where a call may block. So each such call is a whole read
+transaction.
+
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results
 that the test says, and `Choices`, which goes through every such order.
 
-`ringwork/proof` proves `Shielded`, `WhenAll` and `Generator` for every answer
-of the kernel, with crux-llvm and
+`ringwork/proof` proves `Shielded`, `WhenAll`, `Generator` and `ReadInMemory`,
+with the read under it, for every answer of the kernel, with crux-llvm and
 [bedrock's proof rules](https://github.com/eatnumber1/bedrock#proofs). Each
 proof fixes the order of the answers and the moment of a cancellation.
 

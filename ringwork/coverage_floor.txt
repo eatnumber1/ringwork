@@ -5,3 +5,5 @@
 ringwork/ lines 97.44 branches 95.69
 # Only the realtime sanitizer's build has it.
 unmeasured ringwork/rtsan_setup.cc
+# Only the proofs run it.
+unmeasured ringwork/proof/proof_only/
