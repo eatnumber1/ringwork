@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -23,6 +25,7 @@
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "bedrock/testonly/assert_ok_and_assign.h"
+#include "bedrock/testonly/case_name.h"
 #include "bedrock/thread.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -275,16 +278,28 @@ TEST_F(PoolTest, ServesManyThreadsAtOnce) {
   }
 }
 
-TEST(ThreadPoolTest, RefusesToBeWithoutThreads) {
-  EXPECT_THAT(ThreadPool::Create({.name = "none", .threads = 0}),
+struct RefusedOptions {
+  std::string_view name;
+  std::string thread_name;
+  size_t threads;
+};
+
+class ThreadPoolOptionsTest : public testing::TestWithParam<RefusedOptions> {};
+
+// NOLINTNEXTLINE(misc-override-with-different-visibility): gtest macro code
+TEST_P(ThreadPoolOptionsTest, AreRefused) {
+  EXPECT_THAT(ThreadPool::Create({.name = GetParam().thread_name,
+                                  .threads = GetParam().threads}),
               StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
-TEST(ThreadPoolTest, AThreadThatCannotStartIsAnError) {
-  EXPECT_THAT(
-      ThreadPool::Create({.name = "a name that is too long", .threads = 2}),
-      StatusIs(absl::StatusCode::kInvalidArgument));
-}
+// NOLINTNEXTLINE(modernize-type-traits): gtest macro expansion.
+INSTANTIATE_TEST_SUITE_P(
+    Cases, ThreadPoolOptionsTest,
+    testing::Values(RefusedOptions{"RefusesToBeWithoutThreads", "none", 0},
+                    RefusedOptions{"AThreadThatCannotStartIsAnError",
+                                   "a name that is too long", 2}),
+    bedrock::CaseName());
 
 }  // namespace
 }  // namespace co

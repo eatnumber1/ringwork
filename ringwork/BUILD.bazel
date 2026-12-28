@@ -357,6 +357,7 @@ cc_test(
         "@bedrock//bedrock:syscalls",
         "@bedrock//bedrock:thread",
         "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@bedrock//bedrock/testonly:case_name",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
