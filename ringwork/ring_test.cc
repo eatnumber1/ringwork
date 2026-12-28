@@ -23,6 +23,7 @@
 #include <tuple>
 #include <utility>
 
+#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
@@ -232,6 +233,52 @@ TEST_F(RingTest, StartsAndCancelsMoreThanTheRingHasRoomFor) {
   EXPECT_THAT(ErrnoOf(third), Eq(ECANCELED));
 }
 
+Co<Number> ReadThen(int fd, char &byte, absl::FunctionRef<void()> then) {
+  Number read = co_await Read(fd, byte);
+  then();
+  co_return read;
+}
+
+// The answer is there when the cancellation finds the ring full. What is left
+// of it would be read after its end, which the address sanitizer reports. No
+// proof tried: crux has no kernel to answer the ring.
+TEST_F(RingTest, ForgetsACancellationThatCameTooLate) {
+  MakeRing(1);
+  char byte = 0;
+  Request<Number> blocks(*ring_, Read(pipe_[0], byte));
+  {
+    Request<Number> late(*ring_, Read(pipe_[0], byte));
+    auto fill_and_cancel = [&] {
+      blocks.Start();
+      late.Cancel();
+    };
+    Request<Number> first(*ring_, ReadThen(-1, byte, fill_and_cancel));
+    first.Start();
+    late.Start();
+    Write("x");
+    ASSERT_THAT(ring_->RunOnce(), IsOk());
+    ASSERT_TRUE(first.result().has_value());
+    EXPECT_THAT(late.result(), Optional(IsOkAndHolds(1)));
+  }
+  blocks.Cancel();
+  RunToEnd(blocks);
+  EXPECT_THAT(blocks.result(), Optional(Not(IsOk())));
+}
+
+// An answer from another thread must reach a ring that operations fill. No proof
+// tried: crux has no kernel to answer the ring.
+TEST_F(RingTest, AWriteWakesItThoughOperationsFillTheRing) {
+  MakeRing(1);
+  char byte = 0;
+  Request<Number> blocks(*ring_, Read(pipe_[0], byte));
+  blocks.Start();
+  ASSERT_THAT(bedrock::syscalls::eventfd_write(wake_, 1), IsOk());
+  ASSERT_THAT(ring_->RunOnce(), IsOk());
+  EXPECT_THAT(wakes_, Eq(1));
+  Write("x");
+  RunToEnd(blocks);
+}
+
 TEST_F(RingTest, GivesTheOtherIoWhatHasNoEntry) {
   auto call = []() -> Co<Number> {
     co_return co_await Blocking([] { return 7; });
@@ -277,8 +324,7 @@ TEST_F(RingTest, CommandsReachTheRegisteredFile) {
   ASSERT_THAT(ring_->RegisterFile(*null), IsOk());
   int number = NumberOf(*null);
   *null = bedrock::FileDescriptor();
-  absl::StatusOr<bedrock::FileDescriptor> other =
-      bedrock::syscalls::eventfd(0);
+  absl::StatusOr<bedrock::FileDescriptor> other = bedrock::syscalls::eventfd(0);
   ASSERT_THAT(other, IsOk());
   ASSERT_THAT(NumberOf(*other), Eq(number));
   Request<Number> request(*ring_, Command(*other));

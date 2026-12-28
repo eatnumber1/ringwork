@@ -24,6 +24,7 @@
 #include "bedrock/fd.h"
 #include "bedrock/fd_raw.h"
 #include "bedrock/msan.h"
+#include "bedrock/path_for_kernel.h"
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "ringwork/co.h"
@@ -145,7 +146,7 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
   if ((flags & O_CREAT) != 0 || (flags & O_TMPFILE) == O_TMPFILE) {
     co_return bedrock::ErrnoToStatus(EINVAL, "openat without a mode");
   }
-  std::string name(path);
+  std::string name = bedrock::PathForKernel(path);
   absl::StatusOr<int> opened = co_await OnRing(
       "openat",
       [&](RingEntry &entry) {
@@ -165,7 +166,7 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
 
 Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
                                        int flags, unsigned int mask) {
-  std::string name(path);
+  std::string name = bedrock::PathForKernel(path);
   struct statx found = {};
   absl::StatusOr<int> done = co_await OnRing(
       "statx",
@@ -188,7 +189,7 @@ Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,
                                                    std::string_view path,
                                                    int flags,
                                                    unsigned int mask) {
-  std::string name(path);
+  std::string name = bedrock::PathForKernel(path);
   // Other flags and fields may take a wait.
   constexpr int kFlags = AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH | AT_NO_AUTOMOUNT;
   constexpr unsigned int kMask = STATX_BASIC_STATS | STATX_BTIME;
@@ -211,8 +212,8 @@ Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd,
 
 Co<absl::Status> linkat(DirFd olddirfd, std::string_view oldpath,
                         DirFd newdirfd, std::string_view newpath, int flags) {
-  std::string from(oldpath);
-  std::string to(newpath);
+  std::string from = bedrock::PathForKernel(oldpath);
+  std::string to = bedrock::PathForKernel(newpath);
   co_return (co_await OnRing(
                  "linkat",
                  [&](RingEntry &entry) {
@@ -230,8 +231,8 @@ Co<absl::Status> linkat(DirFd olddirfd, std::string_view oldpath,
 
 Co<absl::Status> symlinkat(std::string_view target, DirFd newdirfd,
                            std::string_view linkpath) {
-  std::string text(target);
-  std::string name(linkpath);
+  std::string text = bedrock::PathForKernel(target);
+  std::string name = bedrock::PathForKernel(linkpath);
   co_return (
       co_await OnRing(
           "symlinkat",
@@ -248,8 +249,8 @@ Co<absl::Status> symlinkat(std::string_view target, DirFd newdirfd,
 Co<absl::Status> renameat2(DirFd olddirfd, std::string_view oldpath,
                            DirFd newdirfd, std::string_view newpath,
                            unsigned int flags) {
-  std::string from(oldpath);
-  std::string to(newpath);
+  std::string from = bedrock::PathForKernel(oldpath);
+  std::string to = bedrock::PathForKernel(newpath);
   co_return (co_await OnRing(
                  "renameat2",
                  [&](RingEntry &entry) {
@@ -266,7 +267,7 @@ Co<absl::Status> renameat2(DirFd olddirfd, std::string_view oldpath,
 }
 
 Co<absl::Status> unlinkat(DirFd dirfd, std::string_view path, int flags) {
-  std::string name(path);
+  std::string name = bedrock::PathForKernel(path);
   co_return (co_await OnRing(
                  "unlinkat",
                  [&](RingEntry &entry) {

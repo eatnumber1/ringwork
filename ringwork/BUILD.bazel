@@ -2,6 +2,7 @@
 # Coroutines whose operations finish on a ring, or wherever an Io sends them.
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@bedrock//tools/blocking:blocking_calls.bzl", "blocking_calls_test")
+load("@bedrock//tools/bounded:bounded_work.bzl", "bounded_work_test")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The proofs copy them with a mistake planted.
@@ -14,6 +15,12 @@ exports_files(
         "turns.cc",
     ],
     visibility = ["//ringwork/proof:__pkg__"],
+)
+
+# For the bounded_work_test of a program that has ringwork in it.
+exports_files(
+    ["work.txt"],
+    visibility = ["//visibility:public"],
 )
 
 cc_library(
@@ -85,7 +92,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":turns",
+        "@absl//absl/base:core_headers",
         "@absl//absl/base:nullability",
+        "@absl//absl/functional:any_invocable",
         "@absl//absl/functional:function_ref",
         "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:fd_raw",
@@ -154,6 +163,8 @@ cc_library(
     deps = [
         ":io",
         ":loop_io",
+        ":pool_lists",
+        "@absl//absl/base:core_headers",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:any_invocable",
         "@absl//absl/status",
@@ -287,10 +298,31 @@ cc_library(
         "@bedrock//bedrock:blocking",
         "@bedrock//bedrock:fd_raw",
         "@bedrock//bedrock:msan",
+        "@bedrock//bedrock:path_for_kernel",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@liburing",
     ],
+)
+
+# All that a coroutine here can call.
+cc_library(
+    name = "whole",
+    testonly = True,
+    deps = [
+        ":event",
+        ":pool",
+        ":ring",
+        ":syscalls",
+    ],
+)
+
+# No coroutine here computes for long between two waits, whatever it is given.
+# co.h is templates, which the tests of their users read.
+bounded_work_test(
+    name = "bounded_work_test",
+    calls = [":work.txt"],
+    dep = ":whole",
 )
 
 # No system call here blocks the thread of the ring in what it calls, as far as
@@ -354,6 +386,7 @@ cc_test(
         ":ring",
         ":syscalls",
         "//ringwork/testonly:fake_io",
+        "@absl//absl/functional:function_ref",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",

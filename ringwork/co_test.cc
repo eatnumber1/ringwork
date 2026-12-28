@@ -31,6 +31,7 @@ using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::testing::ElementsAre;
 using ::testing::Eq;
+using ::testing::Le;
 using ::testing::Not;
 using ::testing::Optional;
 
@@ -188,13 +189,41 @@ void ExpectTurns(Endless way, bool cancelled) {
 }
 
 TEST(TurnsTest, GiveTheThreadBackThoughNothingWaits) {
-  for (Endless way : {Endless::kTasks, Endless::kOperations,
-                            Endless::kGroups, Endless::kValues}) {
+  for (Endless way : {Endless::kTasks, Endless::kOperations, Endless::kGroups,
+                      Endless::kValues}) {
     ExpectTurns(way, /*cancelled=*/false);
   }
 }
 TEST(TurnsTest, GiveTheThreadBackInACancelledRequest) {
   ExpectTurns(Endless::kOperations, /*cancelled=*/true);
+}
+
+// Awaiting itself is what it is for.
+// NOLINTNEXTLINE(misc-no-recursion)
+Co<Number> GroupsInGroups(int depth, int &started, int &ended) {
+  ++started;
+  if (depth == 0) co_return co_await Blocking([] { return 0; });
+  auto [inner] = co_await WhenAll(GroupsInGroups(depth - 1, started, ended));
+  ++ended;
+  co_return inner;
+}
+
+// No proof tried: like the one above, a turn has too many steps for crux.
+TEST(TurnsTest, CountTheStartsAndTheEndsOfGroups) {
+  constexpr int kMost = Turns::kHandovers + 1;
+  constexpr int kDepth = 3 * kMost;
+  FakeIo io;
+  int started = 0;
+  int ended = 0;
+  Request<Number> request(io, GroupsInGroups(kDepth, started, ended));
+  request.Start();
+  EXPECT_THAT(started, Le(kMost));
+  while (io.turns().any_put_off()) io.turns().RunPutOff();
+  EXPECT_THAT(started, Eq(kDepth + 1));
+  io.FinishWith(0, 0);
+  EXPECT_THAT(ended, Le(kMost));
+  while (io.turns().any_put_off()) io.turns().RunPutOff();
+  EXPECT_THAT(request.result(), Optional(IsOkAndHolds(0)));
 }
 
 Co<int> StartOthers(FakeIo &io, const bool &stop) {
