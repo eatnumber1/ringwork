@@ -210,7 +210,10 @@ _PROOFS = [
     (
         "shielded_at_the_look",
         "ShieldedProof.CancelledAtTheLook",
-        ["!change.changed", "change.changed"],
+        [
+            "!change.changed",
+            "change.changed",
+        ],
         [planted(
             name = "no_shield",
             src = "//ringwork:co.h",
@@ -222,7 +225,10 @@ _PROOFS = [
     (
         "shielded_at_the_change",
         "ShieldedProof.CancelledAtTheChange",
-        ["!change.changed", "change.changed"],
+        [
+            "!change.changed",
+            "change.changed",
+        ],
         [planted(
             name = "no_shield",
             src = "//ringwork:co.h",
@@ -234,25 +240,34 @@ _PROOFS = [
     (
         "shielded_never_cancelled",
         "ShieldedProof.NeverCancelled",
-        ["!change.changed", "change.changed"],
-        [planted(
-            name = "misses_an_errno",
-            src = "//ringwork:co.h",
-            check = "(io.in_flight() == 1) == (look >= 0)",
-            new = "if (result < -1)",
-            old = "if (result < 0)",
-        ), planted(
-            name = "always_cancelled",
-            src = "//ringwork:co.h",
-            check = "change.recorded == change.changed",
-            new = "return {.value = true};",
-            old = "return {.value = scope->cancelled()};",
-        )],
+        [
+            "!change.changed",
+            "change.changed",
+        ],
+        [
+            planted(
+                name = "misses_an_errno",
+                src = "//ringwork:co.h",
+                check = "(io.in_flight() == 1) == (look >= 0)",
+                new = "if (result < -1)",
+                old = "if (result < 0)",
+            ),
+            planted(
+                name = "always_cancelled",
+                src = "//ringwork:co.h",
+                check = "change.recorded == change.changed",
+                new = "return {.value = true};",
+                old = "return {.value = scope->cancelled()};",
+            ),
+        ],
     ),
     (
         "cancel_source_before_start",
         "CancelSourceProof.CancelledBeforeStart",
-        ["want == 0", "want >= 2"],
+        [
+            "want == 0",
+            "want >= 2",
+        ],
         [planted(
             name = "starts_anyway",
             src = "//ringwork:co.h",
@@ -264,7 +279,10 @@ _PROOFS = [
     (
         "cancel_source_in_flight",
         "CancelSourceProof.CancelledInFlight",
-        ["want == 0", "want >= 2"],
+        [
+            "want == 0",
+            "want >= 2",
+        ],
         [planted(
             name = "does_not_reach_it",
             src = "//ringwork:co.h",
@@ -276,27 +294,36 @@ _PROOFS = [
     (
         "when_all_first",
         "WhenAllProof.FirstEndsFirst",
-        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
-        [planted(
-            name = "error_cancels_nothing",
-            src = "//ringwork:co.h",
-            check = "io.cancelled(0) == other_cancelled",
-            new = "static_cast<void>(failed);",
-            old = "if (failed) scope_.Cancel();",
-        ), planted(
-            # Resuming before the other has ended reads a result that is not
-            # there, and crux refuses that before any check of ours.
-            name = "never_ends_after_an_error",
-            src = "//ringwork:co.h",
-            check = "request.result().has_value()",
-            new = "if (left_ > 0 || failed || !waiter_)",
-            old = "if (left_ > 0 || !waiter_)",
-        )],
+        [
+            "early < 0 && late < 0",
+            "early >= 0 && late >= 0",
+        ],
+        [
+            planted(
+                name = "error_cancels_nothing",
+                src = "//ringwork:co.h",
+                check = "io.cancelled(0) == other_cancelled",
+                new = "static_cast<void>(failed);",
+                old = "if (failed) scope_.Cancel();",
+            ),
+            planted(
+                # Resuming before the other has ended reads a result that is not
+                # there, and crux refuses that before any check of ours.
+                name = "never_ends_after_an_error",
+                src = "//ringwork:co.h",
+                check = "request.result().has_value()",
+                new = "if (left_ > 0 || failed || !waiter_)",
+                old = "if (left_ > 0 || !waiter_)",
+            ),
+        ],
     ),
     (
         "when_all_second",
         "WhenAllProof.SecondEndsFirst",
-        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [
+            "early < 0 && late < 0",
+            "early >= 0 && late >= 0",
+        ],
         [planted(
             name = "error_cancels_nothing",
             src = "//ringwork:co.h",
@@ -308,7 +335,10 @@ _PROOFS = [
     (
         "when_all_first_cancelled",
         "WhenAllProof.FirstEndsFirstCancelled",
-        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [
+            "early < 0 && late < 0",
+            "early >= 0 && late >= 0",
+        ],
         [planted(
             name = "group_not_reached",
             src = "//ringwork:io.cc",
@@ -321,7 +351,10 @@ _PROOFS = [
     (
         "when_all_second_cancelled",
         "WhenAllProof.SecondEndsFirstCancelled",
-        ["early < 0 && late < 0", "early >= 0 && late >= 0"],
+        [
+            "early < 0 && late < 0",
+            "early >= 0 && late >= 0",
+        ],
         [planted(
             name = "group_not_reached",
             src = "//ringwork:io.cc",
@@ -334,7 +367,10 @@ _PROOFS = [
     (
         "generator",
         "GeneratorProof.GivesWhatCameBeforeAnError",
-        ["want == kAll", "want == kFirstTwo"],
+        [
+            "want == kAll",
+            "want == kFirstTwo",
+        ],
         [planted(
             name = "loses_the_error",
             src = "//ringwork:co.h",
