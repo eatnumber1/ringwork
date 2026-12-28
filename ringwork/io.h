@@ -16,6 +16,7 @@
 #include "bedrock/blocking_pool.h"
 #include "bedrock/fd.h"
 #include "bedrock/span_of.h"
+#include "ringwork/turns.h"
 
 namespace co {
 
@@ -77,8 +78,8 @@ class Operation {
   // buffers. The first is what the coroutine gets.
   void AnswerEarly(int result);
 
-  // Hands `result`, or an earlier answer, to the coroutine that waits, and runs
-  // it until it waits again. The operation may be gone when this returns.
+  // Hands `result`, or an earlier answer, to the coroutine that waits, and gives
+  // it a turn (Turns). The operation may be gone when this returns.
   void Finish(int result);
 
   int result() const { return result_; }
@@ -111,6 +112,8 @@ class Operation {
   int result_ = 0;
   bool answered_early_ = false;
   std::coroutine_handle<> waiter_;
+  // Those of its request's Io. Set when it is started.
+  Turns *absl_nullable turns_ = nullptr;
   // The other operations of its scope.
   Operation *absl_nullable previous_ = nullptr;
   Operation *absl_nullable next_ = nullptr;
@@ -136,6 +139,12 @@ class Io {
 
   // Where another thread leaves an answer for the coroutines of this one.
   virtual Inbox &inbox() = 0;
+
+  // Of the requests that are on this Io. Its loop has to run what is put off.
+  Turns &turns() { return turns_; }
+
+ private:
+  Turns turns_;
 };
 
 // What one cancellation reaches: a request, or a part of one. It is on the

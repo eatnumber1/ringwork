@@ -139,6 +139,46 @@ TEST_F(RingTest, AWriteOfAnotherThreadWakesIt) {
   }
 }
 
+Co<int> Nothing() { co_return 0; }
+Co<int> CountTo(int end) {
+  int count = 0;
+  while (count < end) count += 1 + co_await Nothing();
+  co_return count;
+}
+
+TEST_F(RingTest, DoesNotSleepWhileACoroutineCanGoOn) {
+  // Many turns, and nothing else that would wake the ring.
+  constexpr int kMany = 10'000;
+  Request<int> request(*ring_, CountTo(kMany));
+  request.Start();
+  EXPECT_THAT(request.result(), Eq(std::nullopt));
+  RunToEnd(request);
+  EXPECT_THAT(request.result(), Optional(kMany));
+}
+
+Co<Number> ReadAndTell(int fd, char &byte, bool &done) {
+  Number read = co_await Read(fd, byte);
+  done = true;
+  co_return read;
+}
+Co<int> RunUntil(const bool &done) {
+  int sum = 0;
+  while (!done) sum += co_await Nothing();
+  co_return sum;
+}
+
+TEST_F(RingTest, OthersGetTheirTurnBesideOneThatNeverWaits) {
+  char byte = 0;
+  bool done = false;
+  Request<Number> read(*ring_, ReadAndTell(pipe_[0], byte, done));
+  Request<int> busy(*ring_, RunUntil(done));
+  read.Start();
+  Write("x");
+  busy.Start();
+  RunToEnd(busy);
+  EXPECT_THAT(read.result(), Optional(IsOkAndHolds(1)));
+}
+
 TEST_F(RingTest, ReadsWhatArrivesLater) {
   char byte = 0;
   Request<Number> request(*ring_, Read(pipe_[0], byte));

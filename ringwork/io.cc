@@ -7,7 +7,7 @@
 
 #include "bedrock/fd.h"
 #include "bedrock/fd_raw.h"
-#include "ringwork/run_coroutine.h"
+#include "ringwork/turns.h"
 
 namespace co {
 
@@ -36,7 +36,7 @@ void Operation::AnswerEarly(int result) {
 
 void Operation::Finish(int result) {
   if (!answered_early_) result_ = result;
-  RunCoroutine(waiter_);
+  turns_->Run(waiter_);
 }
 
 Scope::Scope(Scope &parent, Reach reach)
@@ -72,12 +72,14 @@ void Scope::Cancel() {
 
 bool Scope::Submit(Operation &operation, std::coroutine_handle<> waiter) {
   operation.waiter_ = waiter;
+  operation.turns_ = &io_.turns();
   if (operation.io_ == nullptr) operation.io_ = &io_;
   operation.next_ = operations_;
   if (operations_ != nullptr) operations_->previous_ = &operation;
   operations_ = &operation;
   std::optional<int> answer = operation.io_->Submit(operation);
   if (!answer.has_value()) return true;
+  Remove(operation);
   operation.result_ = *answer;
   return false;
 }

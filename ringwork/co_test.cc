@@ -11,6 +11,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "absl/base/nullability.h"
+#include "absl/container/btree_set.h"
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
@@ -20,6 +22,7 @@
 #include "ringwork/status_macros.h"
 #include "ringwork/testonly/choices.h"
 #include "ringwork/testonly/fake_io.h"
+#include "ringwork/turns.h"
 
 namespace co {
 namespace {
@@ -105,7 +108,152 @@ TEST(CoTest, ALoopDoesNotDeepenTheStack) {
   io.FinishAtOnce();
   Request<int> request(io, AwaitManyTimes(kTimes));
   request.Start();
+  while (io.turns().any_put_off()) io.turns().RunPutOff();
   EXPECT_THAT(request.result(), Optional(kTimes));
+}
+
+// Where the stack is while a child runs.
+Co<const void *absl_nonnull> StackOfAChild() {
+  co_return __builtin_frame_address(0);
+}
+Co<int> CountStacks(int times) {
+  absl::btree_set<const void *> stacks;
+  for (int i = 0; i < times; ++i) stacks.insert(co_await StackOfAChild());
+  co_return static_cast<int>(stacks.size());
+}
+
+// The loop above gives the stack back after each turn. This is within one.
+TEST(CoTest, ATurnDoesNotDeepenTheStack) {
+  constexpr int kTimes = 50;
+  FakeIo io;
+  Request<int> request(io, CountStacks(kTimes));
+  request.Start();
+  EXPECT_THAT(request.result(), Optional(1));
+}
+
+// Ways to go on without end though nothing waits.
+enum class Endless { kTasks, kOperations, kGroups, kValues };
+
+Co<int> Nothing() { co_return 0; }
+Generator<int> Zeros() {
+  while (true) co_yield 0;
+}
+Co<int> GoOnUntil(const bool &stop, Endless way) {
+  int sum = 0;
+  Generator<int> zeros = Zeros();
+  while (!stop) {
+    switch (way) {
+      case Endless::kTasks:
+        sum += co_await Nothing();
+        break;
+      case Endless::kOperations: {
+        Number zero = co_await Blocking([] { return 0; });
+        if (zero.ok()) sum += *zero;
+        break;
+      }
+      case Endless::kGroups: {
+        std::tuple<int, int> zero = co_await WhenAll(Nothing(), Nothing());
+        sum += std::get<0>(zero);
+        break;
+      }
+      case Endless::kValues:
+        sum += *co_await zeros.Next();
+        break;
+    }
+  }
+  co_return sum;
+}
+
+// Not a proof: crux runs a loop to its end, and these have none. co_proof_test
+// has one of tasks that ends.
+void ExpectTurns(Endless way, bool cancelled) {
+  SCOPED_TRACE(static_cast<int>(way));
+  FakeIo io;
+  io.FinishAtOnce();
+  bool stop = false;
+  Request<int> request(io, GoOnUntil(stop, way));
+  // Its operations then end at once with ECANCELED.
+  if (cancelled) request.Cancel();
+  request.Start();
+  // The next turn ends as the first did.
+  for (int turn = 0; turn < 2; ++turn) {
+    EXPECT_THAT(request.result(), Eq(std::nullopt));
+    ASSERT_TRUE(io.turns().any_put_off());
+    io.turns().RunPutOff();
+  }
+  stop = true;
+  io.turns().RunPutOff();
+  EXPECT_THAT(request.result(), Optional(0));
+  EXPECT_FALSE(io.turns().any_put_off());
+}
+
+TEST(TurnsTest, GiveTheThreadBackThoughNothingWaits) {
+  for (Endless way : {Endless::kTasks, Endless::kOperations,
+                            Endless::kGroups, Endless::kValues}) {
+    ExpectTurns(way, /*cancelled=*/false);
+  }
+}
+TEST(TurnsTest, GiveTheThreadBackInACancelledRequest) {
+  ExpectTurns(Endless::kOperations, /*cancelled=*/true);
+}
+
+Co<int> StartOthers(FakeIo &io, const bool &stop) {
+  int sum = 0;
+  while (!stop) {
+    Request<int> other(io, Nothing());
+    other.Start();
+    sum += co_await Nothing();
+  }
+  co_return sum;
+}
+
+// Not a proof, like the one above. A start that began a new turn would keep
+// this one from ever ending.
+TEST(TurnsTest, OneWithinAnotherIsPartOfIt) {
+  FakeIo io;
+  bool stop = false;
+  Request<int> request(io, StartOthers(io, stop));
+  request.Start();
+  EXPECT_THAT(request.result(), Eq(std::nullopt));
+  stop = true;
+  io.turns().RunPutOff();
+  EXPECT_THAT(request.result(), Optional(0));
+}
+
+// Not a proof: it takes a turn's worth of operations to get there. FakeIo dies
+// of a cancellation of what is finished.
+TEST(TurnsTest, ACancellationPassesByWhatIsFinishedAndPutOff) {
+  FakeIo io;
+  io.FinishAtOnce();
+  bool stop = false;
+  Request<int> request(io, GoOnUntil(stop, Endless::kOperations));
+  request.Start();
+  request.Cancel();
+  stop = true;
+  io.turns().RunPutOff();
+  EXPECT_THAT(request.result(), Optional(0));
+}
+
+// Notes that it had a turn, in two of them.
+Co<int> NoteTurns(int number, std::vector<int> &turns) {
+  int sum = 0;
+  for (unsigned i = 0; i < Turns::kHandovers; ++i) {
+    if (turns.empty() || turns.back() != number) turns.push_back(number);
+    sum += co_await Nothing();
+  }
+  co_return sum;
+}
+
+// Not a proof: the order does not depend on a value.
+TEST(TurnsTest, TheOldestGoesFirst) {
+  FakeIo io;
+  std::vector<int> turns;
+  Request<int> first(io, NoteTurns(1, turns));
+  Request<int> second(io, NoteTurns(2, turns));
+  first.Start();
+  second.Start();
+  io.turns().RunPutOff();
+  EXPECT_THAT(turns, ElementsAre(1, 2, 1, 2));
 }
 
 TEST(CancelTest, AsksForAnEarlyEndAndStillWaits) {

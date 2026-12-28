@@ -10,6 +10,7 @@ exports_files(
         "co.h",
         "io.cc",
         "pool_lists.cc",
+        "turns.cc",
     ],
     visibility = ["//ringwork/proof:__pkg__"],
 )
@@ -66,12 +67,23 @@ cc_test(
 )
 
 cc_library(
+    name = "turns",
+    srcs = ["turns.cc"],
+    hdrs = ["turns.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":run_coroutine",
+        "@absl//absl/base:nullability",
+    ],
+)
+
+cc_library(
     name = "io",
     srcs = ["io.cc"],
     hdrs = ["io.h"],
     visibility = ["//visibility:public"],
     deps = [
-        ":run_coroutine",
+        ":turns",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
         "@bedrock//bedrock:blocking_pool",
@@ -88,7 +100,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":io",
-        ":run_coroutine",
+        ":turns",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
@@ -243,8 +255,11 @@ cc_test(
         ":co",
         ":io",
         ":status_macros",
+        ":turns",
         "//ringwork/testonly:choices",
         "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/container:btree",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
@@ -341,6 +356,7 @@ cc_test(
         ":inbox",
         ":io",
         ":pool",
+        ":turns",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",

@@ -28,6 +28,7 @@
 #include "ringwork/co.h"
 #include "ringwork/inbox.h"
 #include "ringwork/io.h"
+#include "ringwork/turns.h"
 
 namespace co {
 namespace {
@@ -54,7 +55,12 @@ class Woken {
   PoolIo &io() { return io_; }
 
   // Waits for a wake, and finishes what is answered.
+  // It does not wait while a coroutine is put off.
   void FinishSome() {
+    if (io_.turns().any_put_off()) {
+      io_.turns().RunPutOff();
+      return;
+    }
     EXPECT_THAT(bedrock::syscalls::poll(answered_, POLLIN, /*timeout_ms=*/-1),
                 IsOkAndHolds(POLLIN));
     EXPECT_THAT(bedrock::syscalls::eventfd_read(answered_),
@@ -131,6 +137,26 @@ TEST_F(PoolTest, GivesTheErrnoOfTheCall) {
   Request<Number> request(woken.io(), Call(fail));
   request.Start();
   EXPECT_THAT(ErrnoOf(woken.Wait(request)), Eq(ENOENT));
+}
+
+Co<int> CountRefused(int calls) {
+  int refused = 0;
+  for (int i = 0; i < calls; ++i) {
+    Number answer = co_await Blocking([] { return 0; });
+    refused += answer.ok() ? 0 : 1;
+  }
+  co_return refused;
+}
+
+// No answer of the pool wakes the thread for it.
+TEST_F(PoolTest, ARequestThatIsPutOffGoesOn) {
+  std::unique_ptr<bedrock::BlockingPool> pool = Pool();
+  Woken woken(*pool, Event());
+  constexpr int kCalls = 2 * Turns::kHandovers;
+  Request<int> request(woken.io(), CountRefused(kCalls));
+  request.Cancel();
+  request.Start();
+  EXPECT_THAT(woken.Wait(request), Eq(kCalls));
 }
 
 // A request for one call. What is made in place, as here, need not move.

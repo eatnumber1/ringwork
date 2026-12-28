@@ -197,6 +197,7 @@ proof(
 _PROOF_DEPS = [
     "//ringwork:co",
     "//ringwork:status_macros",
+    "//ringwork:turns",
     "//ringwork:io",
     "@absl//absl/base:nullability",
     "@absl//absl/status",
@@ -378,6 +379,31 @@ _PROOFS = [
             new = "static_cast<void>(end);",
             old = "status = std::move(end);",
         )],
+    ),
+    (
+        "turns",
+        "TurnsProof.ALoopEndsInItsTurnOrGoesOnInTheNext",
+        [
+            "ended",
+            "!ended",
+        ],
+        [
+            planted(
+                name = "no_limit",
+                src = "//ringwork:co.h",
+                check = "request.result().has_value() == ended",
+                new = "return next;",
+                old = "return scope->io().turns().HandOver(next, put_off);",
+            ),
+            planted(
+                name = "still_in_the_list",
+                src = "//ringwork:turns.cc",
+                check = "!io.turns().any_put_off()",
+                library = "//ringwork:turns",
+                new = "PutOff *absl_nullable put_off = first_;",
+                old = "PutOff *absl_nullable put_off = std::exchange(first_, nullptr);",
+            ),
+        ],
     ),
 ]
 
