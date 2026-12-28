@@ -114,10 +114,16 @@ CI also reads the commits of a pull request, with the
 
 Changes reach `main` through [Mergify](https://docs.mergify.com/merge-queue/)'s
 merge queue (`.mergify.yml`). When a pull request is reviewed and its check
-`test` passes, put the label `submit` on it. The queue tests it on top of
-`main` and of the pull requests ahead of it, and submits its commits by a
+`//:presubmit` passes, put the label `submit` on it. The queue tests it on top
+of `main` and of the pull requests ahead of it, and submits its commits by a
 rebase: each keeps its message, but its id changes. So it holds only its own
 commits, each fit for `main`.
+
+[BuildBuddy](https://www.buildbuddy.io/docs/workflows-config) makes that check
+(`buildbuddy.yaml`) on a saved machine, whose Bazel has read the tree already;
+`main`'s run every two hours keeps the machine fresh. A step that fails lets the
+next ones run, and the last step lists those that failed. A pull request from a
+fork gets no key and fails at once.
 
 - A push takes the label off (`.github/workflows/submit-label.yml`). Set it
   again once the new commits are reviewed and that run has ended. If the run
