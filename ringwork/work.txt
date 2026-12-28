@@ -5,7 +5,9 @@
 accept|co::RunCoroutine|what it runs counts in the turn (Turns), and a turn ends
 accept|co::Ring::SubmitElsewhere|a ring's other Io is no ring, and each Io's own Submit is proved
 accept|co::Inbox::Wake|by its contract it only wakes a thread
-accept|co::Scope::Cancel|a scope has no more operations and scopes than the code has parts of WhenAll, as no coroutine awaits itself, and the Cancel of an Io, which is not followed, only links one operation or drops it from a list
+accept|co::Scope::Cancel|a scope has no more operations and scopes than the code has parts of WhenAll, as no coroutine awaits itself, and the Cancel of an Io, which is not followed, only links one operation or drops it from a list; that of a PollRing looks through all that it holds, which are tens by its contract
 accept|bedrock::EscapeBytes|of a path that PathForKernel cut
 accept|co::PoolWork::~PoolWork|its call holds two references
 accept|co::Event::Set|it links each waiter once, so it is as long as they are many, and each goes on in a turn of its own
+accept|co::PollRing::SubmitElsewhere|as co::Ring::SubmitElsewhere
+accept|co::PollRing::inbox|that of its other Io, which is no ring

@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/base/attributes.h"
 #include "absl/status/status.h"
 #include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
@@ -134,14 +135,19 @@ bool IsReady(const HeldOperation &held) {
 
 }  // namespace
 
+ABSL_ATTRIBUTE_NOINLINE std::optional<int> PollRing::SubmitElsewhere(
+    Operation &operation) {
+  return blocking_.Submit(operation);
+}
+
 std::optional<int> PollRing::Submit(Operation &operation) {
   std::optional<RingEntry> entry = operation.Entry();
-  if (!entry.has_value()) return blocking_.Submit(operation);
+  if (!entry.has_value()) return SubmitElsewhere(operation);
   absl::StatusOr<std::optional<int16_t>> events = EventsOf(*entry);
   if (!events.ok() || !events->has_value()) {
     std::optional<int> read = ReadFromMemory(entry->sqe);
     // `blocking_` meets the same error, and gives it to the caller.
-    if (!read.has_value()) return blocking_.Submit(operation);
+    if (!read.has_value()) return SubmitElsewhere(operation);
     held_.Add(
         {.operation = operation, .entry = *entry, .events = 0, .answer = read});
     return std::nullopt;
@@ -185,7 +191,7 @@ bool PollRing::TryNow(HeldOperation &held, int16_t events) {
     held.answer = answer;
     return true;
   }
-  held.answer = blocking_.Submit(held.operation);
+  held.answer = SubmitElsewhere(held.operation);
   return held.answer.has_value();
 }
 

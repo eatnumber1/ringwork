@@ -50,6 +50,10 @@ class PollRing final : public LoopIo {
   absl::Status RunOnce() override;
 
  private:
+  // Has `blocking_` do it. It is a function of its own for
+  // //ringwork:bounded_work_test, which can't see that `blocking_` is no
+  // PollRing.
+  std::optional<int> SubmitElsewhere(Operation &operation);
   // Waits for the descriptors of `held_` and for `wake_`, and answers what is
   // ready. Whether `wake_` is written.
   absl::StatusOr<bool> Wait();
