@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 load("@bedrock//tools:style_checks_test.bzl", "style_checks_test")
+load("@bedrock//tools/banned_symbols:banned_symbols_test.bzl", "NO_TIMERS", "banned_symbols_in_libraries_test")
 
 # For the notices of a release that links ringwork.
 exports_files(["LICENSE"])
@@ -27,4 +28,25 @@ exports_files(
         "MODULE.bazel",
     ],
     visibility = ["//docs/rules:__pkg__"],
+)
+
+# Nothing of ringwork waits by the clock (docs/rules/style/no-timers.md of
+# bedrock).
+banned_symbols_in_libraries_test(
+    name = "no_timers_test",
+    size = "small",
+    timeout = "moderate",
+    libraries = [
+        "//ringwork:co",
+        "//ringwork:event",
+        "//ringwork:inbox",
+        "//ringwork:io",
+        "//ringwork:make_loop_io",
+        "//ringwork:poll_ring",
+        "//ringwork:pool",
+        "//ringwork:ring",
+        "//ringwork:run_coroutine",
+        "//ringwork:syscalls",
+    ],
+    shared_lists = [NO_TIMERS],
 )

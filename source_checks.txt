@@ -1,6 +1,7 @@
 # What the checks of the shared rules let pass (README.md, "The rules"):
 # PATH | REASON | CHECK | COUNT
 # shrink-only: bar-count
+ringwork/BUILD.bazel | bounded_work_test sets the size and the timeout itself, which the check does not know yet | explicit_test_tier | 1
 ringwork/co.h | the comment of Generator shows how one is written and read | long_comment_blocks | 1
 ringwork/proof/pool_lists_test.cc | the comment lists what the proof does not cover | long_comment_blocks | 1
 ringwork/syscalls.h | the comment of statx_from_memory says where it may be used | long_comment_blocks | 1

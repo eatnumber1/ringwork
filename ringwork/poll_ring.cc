@@ -200,9 +200,9 @@ absl::StatusOr<bool> PollRing::Wait() {
   }
   bool only_looks = held_.answered() > 0 || turns().any_put_off();
   RETURN_IF_ERROR(
-      bedrock::syscalls::poll(
-          polled, only_looks ? absl::ZeroDuration() : absl::InfiniteDuration())
-          .status());
+      only_looks
+          ? bedrock::syscalls::poll(polled, absl::ZeroDuration()).status()
+          : bedrock::syscalls::poll(polled, absl::InfiniteDuration()).status());
   auto ready = polled.begin() + 1;
   HeldOperations::List &list = held_.list();
   for (auto held = list.begin(); held != list.end(); ++ready) {

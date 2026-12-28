@@ -57,6 +57,7 @@ cc_library(
 cc_test(
     name = "run_coroutine_test",
     size = "small",
+    timeout = "short",
     srcs = ["run_coroutine_test.cc"],
     env = {"GLIBC_TUNABLES": "glibc.malloc.arena_max=1"},
     deps = [
@@ -129,6 +130,7 @@ cc_library(
 cc_test(
     name = "status_macros_test",
     size = "small",
+    timeout = "short",
     srcs = ["status_macros_test.cc"],
     deps = [
         ":co",
@@ -210,6 +212,7 @@ cc_library(
 cc_test(
     name = "poll_ring_test",
     size = "small",
+    timeout = "short",
     srcs = ["poll_ring_test.cc"],
     deps = [
         ":co",
@@ -256,6 +259,7 @@ cc_library(
 [cc_test(
     name = name,
     size = "small",
+    timeout = "short",
     srcs = ["make_loop_io_test.cc"],
     tags = tags,
     deps = [
@@ -336,6 +340,7 @@ blocking_calls_test(
 cc_test(
     name = "statx_from_memory_test",
     size = "small",
+    timeout = "short",
     srcs = ["statx_from_memory_test.cc"],
     deps = [
         ":co",
@@ -355,6 +360,7 @@ cc_test(
 cc_test(
     name = "syscalls_test",
     size = "small",
+    timeout = "short",
     srcs = ["syscalls_test.cc"],
     # BuildBuddy's executors have no io_uring: ENOSYS.
     tags = ["no-remote-exec"],
@@ -377,6 +383,7 @@ cc_test(
 cc_test(
     name = "ring_test",
     size = "small",
+    timeout = "short",
     srcs = ["ring_test.cc"],
     # BuildBuddy's executors have no io_uring: ENOSYS.
     tags = ["no-remote-exec"],
@@ -402,6 +409,7 @@ cc_test(
 cc_test(
     name = "co_test",
     size = "small",
+    timeout = "short",
     srcs = ["co_test.cc"],
     deps = [
         ":co",
@@ -469,6 +477,7 @@ cc_library(
 cc_test(
     name = "event_test",
     size = "small",
+    timeout = "short",
     srcs = ["event_test.cc"],
     deps = [
         ":co",
@@ -502,6 +511,7 @@ cc_library(
 cc_test(
     name = "pool_test",
     size = "small",
+    timeout = "short",
     srcs = ["pool_test.cc"],
     deps = [
         ":co",
@@ -528,6 +538,7 @@ cc_test(
 cc_test(
     name = "pool_ring_test",
     size = "small",
+    timeout = "short",
     srcs = ["pool_ring_test.cc"],
     tags = ["no-remote-exec"],
     deps = [
@@ -554,6 +565,7 @@ cc_test(
 cc_test(
     name = "pool_refused_test",
     size = "small",
+    timeout = "short",
     srcs = ["pool_refused_test.cc"],
     linkopts = ["-Wl,--wrap=_ZN7bedrock8syscalls7unshareEi"],
     deps = [
@@ -577,6 +589,7 @@ cc_test(
 cc_test(
     name = "tsan_runtime_test",
     size = "small",
+    timeout = "short",
     srcs = ["tsan_runtime_test.cc"],
     target_compatible_with = select({
         "@bedrock//tools/build_settings:tsan_build": [],

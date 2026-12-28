@@ -29,6 +29,7 @@ cc_library(
 cc_test(
     name = "choices_test",
     size = "small",
+    timeout = "short",
     srcs = ["choices_test.cc"],
     deps = [
         ":choices",
