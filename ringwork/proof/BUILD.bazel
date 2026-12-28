@@ -192,6 +192,78 @@ proof(
     ],
 )
 
+cc_test(
+    name = "held_operations_test",
+    size = "small",
+    srcs = ["held_operations_test.cc"],
+    deps = [
+        ":held_operations_named",
+        "//ringwork:held_operations",
+        "//ringwork:io",
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+proof(
+    name = "held_operations",
+    plants = [
+        planted(
+            name = "answer_lost",
+            src = "//ringwork:held_operations.cc",
+            check = "finished->answer == *expected",
+            library = "//ringwork:held_operations",
+            new = "held.answer = -ECANCELED;",
+            old = "if (!held.answer.has_value()) held.answer = -ECANCELED;",
+        ),
+        planted(
+            name = "waiting_taken",
+            src = "//ringwork:held_operations.cc",
+            check = "finished.has_value()",
+            library = "//ringwork:held_operations",
+            new = "if (place->answer.has_value()) continue;",
+            old = "if (!place->answer.has_value()) continue;",
+        ),
+        planted(
+            name = "wrong_one_cancelled",
+            src = "//ringwork:held_operations.cc",
+            check = "held.Cancel(operations.at(chosen)) == is_held.at(chosen)",
+            library = "//ringwork:held_operations",
+            new = "if (&held.operation == &operation) continue;",
+            old = "if (&held.operation != &operation) continue;",
+        ),
+        planted(
+            name = "taken_twice",
+            src = "//ringwork:held_operations.cc",
+            check = "!held.TakeAnswered().has_value()",
+            library = "//ringwork:held_operations",
+            new = "",
+            old = "list_.erase(place);",
+        ),
+        planted(
+            name = "answer_unseen",
+            src = "//ringwork:held_operations.cc",
+            check = "held.answered() == answered",
+            library = "//ringwork:held_operations",
+            new = "return !held.answer.has_value();",
+            old = "return held.answer.has_value();",
+        ),
+    ],
+    sometimes = [
+        "answered == 0",
+        "answered == kOperations",
+    ],
+    source = "held_operations_test.cc",
+    test = "HeldOperationsTest.EachIsTakenOnceWithItsAnswer",
+    deps = [
+        "//ringwork:held_operations",
+        "//ringwork:io",
+        "@googletest//:gtest",
+    ],
+)
+
 # What co_proof_test.cc proves. crux keeps the paths apart, because the next
 # step of a coroutine is what a pointer to a function says.
 _PROOF_DEPS = [
