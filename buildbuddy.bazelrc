@@ -21,6 +21,13 @@ common:remote --jobs=64
 # waits for BuildBuddy's answers: 1,500 small actions took 76 s on 4 CPUs, and
 # 16 s so (dircachefs's .bazelrc has the measurements, 2026-12-28).
 common:remote --noexperimental_throttle_remote_action_building
+# No compile writes a dependency file (.d). Bazel downloads one for every
+# compile that it takes from the cache, about 85 KB each and not compressed.
+# They serve only a machine that builds again after a header changed, which now
+# also compiles files that may include that header but don't. The feature is
+# part of an action's key, so it is for every configuration.
+build --features=no_dotd_file
+build --host_features=no_dotd_file
 # `--config=local`: where the default is remote, nothing leaves the machine.
 common:local --remote_executor=
 common:local --remote_cache=
