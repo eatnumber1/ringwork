@@ -63,7 +63,6 @@ ringwork/proof/pool_lists_test.cc|PROVED_TEST|google-readability-braces-around-s
 ringwork/proof/pool_lists_test.cc|PROVED_TEST|readability-function-cognitive-complexity|30
 ringwork/proof/pool_lists_test.cc|Remove|google-readability-braces-around-statements|1
 ringwork/proof/pool_lists_test.cc|Step|readability-function-cognitive-complexity|22
-ringwork/ring.h|class Ring : public Io {|cppcoreguidelines-special-member-functions|2
 ringwork/ring_test.cc|<file scope>|pointer_without_nullability|1
 ringwork/ring_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/ring_test.cc|SetUp|raw_syscall|1

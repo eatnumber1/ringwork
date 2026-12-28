@@ -17,6 +17,7 @@
 #include "absl/status/statusor.h"
 #include "bedrock/syscalls.h"
 #include "ringwork/io.h"
+#include "ringwork/loop_io.h"
 
 namespace co {
 
@@ -24,7 +25,7 @@ namespace co {
 //
 // The kernel takes the caller's credentials when RunOnce submits an entry, and
 // not when a coroutine awaits it.
-class Ring : public Io {
+class Ring final : public LoopIo {
  public:
   // Its entries have 128 bytes (RingEntry). It has room for `entries`
   // operations at a time, and more than that wait their turn. `blocking` gets
@@ -36,6 +37,10 @@ class Ring : public Io {
       unsigned entries, Io &blocking, const bedrock::FileDescriptor &wake,
       absl::AnyInvocable<void()> on_wake);
 
+  Ring(const Ring &) = delete;
+  Ring &operator=(const Ring &) = delete;
+  Ring(Ring &&) = delete;
+  Ring &operator=(Ring &&) = delete;
   // Nothing is in flight any more: the kernel may write to an operation's
   // buffers until it has finished.
   ~Ring() override;
@@ -55,7 +60,7 @@ class Ring : public Io {
   // Submits all that was started, waits until something has finished or `wake`
   // is written, and runs the coroutines that waited for what has finished, and
   // then those that were put off (Turns). It also returns after a signal.
-  absl::Status RunOnce();
+  absl::Status RunOnce() override;
 
  private:
   // Not the heap's memory: the kernel may write to it after the ring's end, and

@@ -14,6 +14,7 @@
 #include "bedrock/syscalls.h"
 #include "ringwork/held_operations.h"
 #include "ringwork/io.h"
+#include "ringwork/loop_io.h"
 
 namespace co {
 
@@ -27,7 +28,7 @@ namespace co {
 //
 // A descriptor stays open until its operation has finished: this looks the
 // number up again, where a Ring keeps the file.
-class PollRing final : public Io {
+class PollRing final : public LoopIo {
  public:
   // `blocking` and `wake` outlive it. RunOnce clears `wake`, an eventfd, when
   // another thread has written to it, and calls `on_wake`.
@@ -46,10 +47,7 @@ class PollRing final : public Io {
   // That of `blocking`, so `on_wake` has it finish what is answered.
   Inbox &inbox() override { return blocking_.inbox(); }
 
-  // Waits until something has finished or `wake` is written, and runs the
-  // coroutines that waited for what has finished, and then those that were put
-  // off (Turns). It also returns after a signal.
-  absl::Status RunOnce();
+  absl::Status RunOnce() override;
 
  private:
   // Waits for the descriptors of `held_` and for `wake_`, and answers what is
