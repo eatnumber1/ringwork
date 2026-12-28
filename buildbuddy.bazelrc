@@ -11,6 +11,7 @@ common:remote --remote_download_outputs=minimal
 # An output that is gone from the cache is made again in the same build.
 common:remote --rewind_lost_inputs
 common:remote --remote_download_regex=.*/(testlogs|_coverage)/.*
+common:remote --remote_download_regex=.*/bin/docs/rules/agents\\.md$
 common:remote --remote_cache_compression
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
 # The pinned clang needs glibc 2.34 or later.
