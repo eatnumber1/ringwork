@@ -24,6 +24,10 @@ namespace co {
 // share a pool, and a program needs only one. A call that depends on the umask
 // sets it, since the calls before may have.
 //
+// The thread sleeps once its coroutines wait, so the pool makes the call on its
+// CPU if it can (BlockingPool::SubmitNear). What computes for long goes to the
+// pool by itself, with BlockingPool::Submit.
+//
 // A cancelled operation that no thread has begun finishes with -ECANCELED and
 // its call never runs. One that has begun runs to its end.
 class PoolIo final : public Io {
