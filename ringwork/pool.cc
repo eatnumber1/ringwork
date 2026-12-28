@@ -18,7 +18,7 @@ std::optional<int> PoolIo::Submit(Operation &operation) {
         inbox.Answer(operation, operation.Call());
       });
   bedrock::BlockOnPurpose("a lock that is held only to link an operation",
-                          [&] { pool_.Submit(work.work); });
+                          [&] { pool_.SubmitNear(work.work); });
   return std::nullopt;
 }
 

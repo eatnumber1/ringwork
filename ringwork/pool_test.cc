@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// No proof, and none tried: crux runs one thread, and has no kernel.
 #include "ringwork/pool.h"
 
 #include <poll.h>
+#include <sched.h>
 #include <sys/types.h>
 
+#include <atomic>
+#include <bit>
 #include <cerrno>
 #include <cstdint>
 #include <deque>
@@ -17,9 +21,11 @@
 #include "absl/status/statusor.h"
 #include "absl/synchronization/notification.h"
 #include "bedrock/blocking_pool.h"
+#include "bedrock/cpu_set.h"
 #include "bedrock/fd.h"
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
+#include "bedrock/syscalls_process.h"
 #include "bedrock/testonly/assert_ok_and_assign.h"
 #include "bedrock/thread.h"
 #include "gmock/gmock.h"
@@ -127,6 +133,45 @@ TEST_F(PoolTest, CallsOnItsOwnThreadAndFinishesOnTheCallers) {
 // makes it.
 Co<Number> Call(absl::FunctionRef<int()> call) {
   co_return co_await Blocking(call);
+}
+
+// Whether `thread` may run on the CPU of this one alone.
+bool IsBoundHere(pid_t thread) {
+  absl::StatusOr<cpu_set_t> found =
+      bedrock::syscalls::sched_getaffinity(thread);
+  cpu_set_t here = bedrock::CpuSetOf(bedrock::syscalls::sched_getcpu());
+  return found.ok() && std::bit_cast<bedrock::CpuSetWords>(*found) ==
+                           std::bit_cast<bedrock::CpuSetWords>(here);
+}
+
+// The pool binds the thread that made a call to the CPU of who submitted it
+// near. That can take a moment, so the thread before the last is looked at too.
+TEST_F(PoolTest, CallsAreMadeNearTheThreadThatWaitsForThem) {
+  constexpr int kMostCalls = 100000;
+  std::unique_ptr<bedrock::BlockingPool> pool = Pool();
+  Woken woken(*pool, Event());
+  std::atomic<bool> bound = false;
+  auto call = [&] {
+    pid_t before = 0;
+    pid_t last = 0;
+    for (int i = 0; i < kMostCalls && !bound.load(); ++i) {
+      Threads threads;
+      Request<Number> request(woken.io(), WhereItRuns(threads));
+      request.Start();
+      EXPECT_THAT(woken.Wait(request), IsOkAndHolds(7));
+      before = std::exchange(last, threads.called);
+      bound.store(IsBoundHere(last) || (before != 0 && IsBoundHere(before)));
+    }
+  };
+  {
+    ASSERT_OK_AND_ASSIGN(
+        bedrock::Thread caller,
+        bedrock::Thread::Start(
+            {.name = "caller",
+             .affinity = bedrock::CpuSetOf(bedrock::syscalls::sched_getcpu())},
+            call));
+  }
+  EXPECT_TRUE(bound.load());
 }
 
 TEST_F(PoolTest, GivesTheErrnoOfTheCall) {

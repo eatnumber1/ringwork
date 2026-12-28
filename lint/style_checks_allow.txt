@@ -43,7 +43,6 @@ ringwork/pool.h|class PoolIo final : public Io {|cppcoreguidelines-special-membe
 ringwork/pool_ring_test.cc|<file scope>|capturing_mutating_lambda|1
 ringwork/pool_ring_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/pool_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
-ringwork/pool_test.cc|<file scope>|misc-include-cleaner|1
 ringwork/pool_test.cc|FinishSome|misc-include-cleaner|1
 ringwork/pool_test.cc|Pool|pointer_without_nullability|1
 ringwork/pool_test.cc|TEST_F|cppcoreguidelines-avoid-magic-numbers|1
