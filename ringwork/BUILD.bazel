@@ -136,12 +136,24 @@ cc_test(
 )
 
 cc_library(
+    name = "loop_io",
+    srcs = ["loop_io.cc"],
+    hdrs = ["loop_io.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":io",
+        "@absl//absl/status",
+    ],
+)
+
+cc_library(
     name = "ring",
     srcs = ["ring.cc"],
     hdrs = ["ring.h"],
     visibility = ["//visibility:public"],
     deps = [
         ":io",
+        ":loop_io",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:any_invocable",
         "@absl//absl/status",
@@ -171,6 +183,7 @@ cc_library(
     deps = [
         ":held_operations",
         ":io",
+        ":loop_io",
         "@absl//absl/functional:any_invocable",
         "@absl//absl/status",
         "@absl//absl/status:status_macros",
@@ -208,6 +221,55 @@ cc_test(
         "@liburing",
     ],
 )
+
+cc_library(
+    name = "make_loop_io",
+    srcs = ["make_loop_io.cc"],
+    hdrs = ["make_loop_io.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":io",
+        ":loop_io",
+        ":poll_ring",
+        ":ring",
+        "@absl//absl/functional:any_invocable",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+# BuildBuddy's executors have no io_uring, and the machine that runs Bazel has.
+[cc_test(
+    name = name,
+    size = "small",
+    srcs = ["make_loop_io_test.cc"],
+    tags = tags,
+    deps = [
+        ":co",
+        ":loop_io",
+        ":make_loop_io",
+        ":ring",
+        ":syscalls",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+) for name, tags in [
+    ("make_loop_io_test", []),
+    (
+        "make_loop_io_here_test",
+        ["no-remote-exec"],
+    ),
+]]
 
 cc_library(
     name = "syscalls",

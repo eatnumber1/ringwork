@@ -45,6 +45,8 @@ coroutine computes between two of them.
 `ringwork/poll_ring.h` has `PollRing`, for a system that gives a program no
 io_uring, as many do to containers or to all but root. It waits with poll(2) for
 pipes, sockets and devices, and the rest goes to another `Io`.
+`ringwork/make_loop_io.h` has `MakeLoopIo`, which makes a `Ring` where it can
+and a `PollRing` elsewhere.
 
 `ringwork/pool.h` has that one: `PoolIo`, through which one thread uses the
 threads of a
