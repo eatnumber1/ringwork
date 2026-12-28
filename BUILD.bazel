@@ -4,6 +4,9 @@ load("@bedrock//tools:style_checks_test.bzl", "style_checks_test")
 # For the notices of a release that links ringwork.
 exports_files(["LICENSE"])
 
+# What the checks of the shared rules let pass (.bazelrc).
+exports_files(["source_checks.txt"])
+
 # The lint. A package that ends with style_findings_here() is named here.
 style_checks_test(
     name = "style_checks_test",

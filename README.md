@@ -40,18 +40,18 @@ running kernel cannot do goes to another `Io`.
 own umask, and `PoolIo`, through which one thread uses them. A call runs on a
 thread of the pool, and its coroutine goes on where it was.
 
-`ringwork/event.h` has `Event`, for what one request does and others wait for, on
-any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the events
-get their answers back to the thread that waits.
+`ringwork/event.h` has `Event`, for what one request does and others wait for,
+on any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the
+events get their answers back to the thread that waits.
 
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
-(`ringwork/testonly`), which finishes them in the order and with the results that
-the test says, and `Choices`, which goes through every such order.
+(`ringwork/testonly`), which finishes them in the order and with the results
+that the test says, and `Choices`, which goes through every such order.
 
-`ringwork/proof` proves `Shielded`, `WhenAll` and `Generator` for every answer of
-the kernel, with crux-llvm and
-[bedrock's proof rules](https://github.com/eatnumber1/bedrock#proofs). Each proof
-fixes the order of the answers and the moment of a cancellation.
+`ringwork/proof` proves `Shielded`, `WhenAll` and `Generator` for every answer
+of the kernel, with crux-llvm and
+[bedrock's proof rules](https://github.com/eatnumber1/bedrock#proofs). Each
+proof fixes the order of the answers and the moment of a cancellation.
 
 A cancellation asks for an early end and never drops anything: the kernel may
 still write to a buffer, so each operation is waited for.
@@ -76,15 +76,17 @@ on BuildBuddy, whose key is in your `~/.bazelrc`
 Two of the tests are [bedrock's checks](https://github.com/eatnumber1/bedrock).
 `style_checks_test` is its lint, which refuses a blocking call in the body of a
 coroutine and a lock held over a `co_await`. `blocking_calls_test` follows what
-the coroutines of `co::syscalls` call further down. `lint/` has the findings that
-are allowed.
+the coroutines of `co::syscalls` call further down. `lint/` has the findings
+that are allowed.
 
 ## The rules
 
 `AGENTS.md` has the rules of this project. It is generated: a shared rule is
-changed in [groundrules](https://github.com/eatnumber1/groundrules), and what is
-ringwork's own in `docs/rules/_agents.md`. To take newer rules, move the pin of
-groundrules in `MODULE.bazel`. After either change:
+changed in
+[bedrock](https://github.com/eatnumber1/bedrock/blob/main/groundrules/README.md),
+and what is ringwork's own in `docs/rules/_agents.md`. To take newer rules, and
+the checks that come with them, move the pin of bedrock in `MODULE.bazel`. After
+either change:
 
 ```sh
 bazel build //docs/rules:agents
@@ -93,18 +95,34 @@ install -m 644 bazel-bin/docs/rules/agents.md AGENTS.md
 
 `//docs/rules:agents_current_test` fails until that is done.
 
+[Programs](https://github.com/eatnumber1/bedrock/blob/main/groundrules/README.md#the-checks-of-the-files)
+check some of the rules. Each build runs them on its C and C++, and CI runs them
+on every file. To do that here:
+
+```sh
+bazel run @bedrock//checks:tree_checks
+```
+
+`source_checks.txt` lists what was there before a check came. It only shrinks.
+
+CI also reads the commits of a pull request, with the
+[Weakens check](https://github.com/eatnumber1/bedrock/blob/main/groundrules/README.md#the-weakens-check)
+(`weakens.conf` says what are tests here) and the
+[checks of messages and lists](https://github.com/eatnumber1/bedrock/blob/main/groundrules/README.md#the-other-checks-of-a-range).
+
 ## Submitting a change
 
 Changes reach `main` through [Mergify](https://docs.mergify.com/merge-queue/)'s
 merge queue (`.mergify.yml`). When a pull request is reviewed and its check
 `test` passes, put the label `submit` on it. The queue tests it on top of
-`main` and of the pull requests ahead of it, and submits its commits by a rebase:
-each keeps its message, but its id changes. So it holds only its own commits,
-each fit for `main`.
+`main` and of the pull requests ahead of it, and submits its commits by a
+rebase: each keeps its message, but its id changes. So it holds only its own
+commits, each fit for `main`.
 
-- A push takes the label off (`.github/workflows/submit-label.yml`). Set it again
-  once the new commits are reviewed and that run has ended. If the run failed, run
-  it again first: until it passes, the queue doesn't take the pull request.
+- A push takes the label off (`.github/workflows/submit-label.yml`). Set it
+  again once the new commits are reviewed and that run has ended. If the run
+  failed, run it again first: until it passes, the queue doesn't take the pull
+  request.
 - CI fails if that rebase would give other files than the branch has, as when a
   merge commit resolved a conflict. Rebase the branch on `main` then.
 - The queue takes no pull request from a fork, because its tests could read the

@@ -12,17 +12,8 @@ bazel_dep(name = "rules_cc", version = "0.2.25")
 # to write this override too: Bazel reads only the root module's.
 git_override(
     module_name = "bedrock",
-    commit = "13f3aa27b070197b06eaf7313cd911607ec3225a",
+    commit = "e650a97945fd652b321424cbf179bc40562f8d52",
     remote = "https://github.com/eatnumber1/bedrock.git",
-)
-
-# https://github.com/eatnumber1/groundrules, the rules in AGENTS.md. A dev
-# dependency: a project that depends on this one gets none of it.
-bazel_dep(name = "groundrules", dev_dependency = True)
-git_override(
-    module_name = "groundrules",
-    commit = "fd37e6952e8f0a872f19f0b6e1f995a9b1c45c6c",
-    remote = "https://github.com/eatnumber1/groundrules.git",
 )
 
 # The compiler. Without these lines Bazel takes the machine's, without a word.

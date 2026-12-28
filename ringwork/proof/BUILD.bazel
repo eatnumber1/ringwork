@@ -27,8 +27,8 @@ cc_test(
 
 proof(
     name = "pool_lists",
-    # One for each check of the step. Some are the same mistake, found by another
-    # check.
+    # One for each check of the step. Some are the same mistake, found by
+    # another check.
     plants = [
         planted(
             name = "last_kept",

@@ -3,9 +3,10 @@
 
 # Working on ringwork
 
-ringwork follows the rules of [groundrules](https://github.com/eatnumber1/groundrules),
-which russ's projects share. A rule has one home, its file there, which also has
-the reasons and russ's words. In a rule, "dcfs" is ringwork.
+ringwork follows the
+[rules](https://github.com/eatnumber1/bedrock/blob/main/groundrules/README.md)
+that russ's projects share. A rule has one home, its file in bedrock, which also
+has the reasons and russ's words. In a rule, "dcfs" is ringwork.
 
 "Agent" is everyone who works here: russ's sessions, their workers and the cloud
 threads.
@@ -19,8 +20,8 @@ ringwork has no Integration session, history gate or lane. Until it has, a rule
 that needs one does not hold, and this does:
 
 - Landing: an agent pushes only branches of its own, and never by force over
-  another's work. After the one review of a code change, below, an agent puts the
-  label `submit` on the pull request, and Mergify's merge queue submits it
+  another's work. After the one review of a code change, below, an agent puts
+  the label `submit` on the pull request, and Mergify's merge queue submits it
   ([README.md](/README.md#submitting-a-change)).
 - Tests before landing: the queue submits a pull request only if its check
   `test` passes on top of `main`.
