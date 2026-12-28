@@ -52,10 +52,11 @@ class StatxFromMemoryTest : public ::testing::Test {
 
   // Its size, or what went wrong. Counts in `io_calls_` what reached the Io.
   absl::StatusOr<uint64_t> SizeOf(DirFd dirfd, std::string_view name, int flags,
-                                  bool cancelled = false) {
+                                  bool cancelled = false,
+                                  unsigned int mask = STATX_SIZE) {
     FakeIo io;
     Request<absl::StatusOr<struct statx>> request(
-        io, syscalls::statx_from_memory(dirfd, name, flags, STATX_SIZE));
+        io, syscalls::statx_from_memory(dirfd, name, flags, mask));
     if (cancelled) request.Cancel();
     request.Start();
     io_calls_ = io.in_flight();
@@ -98,6 +99,12 @@ TEST_F(StatxFromMemoryTest, UsesTheIoOnAnotherMount) {
 
 TEST_F(StatxFromMemoryTest, UsesTheIoToAskAServer) {
   EXPECT_THAT(SizeOf(dir_, "file", AT_STATX_FORCE_SYNC),
+              IsOkAndHolds(Eq(kText.size())));
+  EXPECT_THAT(io_calls_, Eq(1u));
+}
+
+TEST_F(StatxFromMemoryTest, UsesTheIoForAFieldThatMayTakeAWait) {
+  EXPECT_THAT(SizeOf(dir_, "file", 0, false, STATX_SIZE | STATX_DIOALIGN),
               IsOkAndHolds(Eq(kText.size())));
   EXPECT_THAT(io_calls_, Eq(1u));
 }

@@ -8,19 +8,14 @@
 #include "absl/base/thread_annotations.h"
 #include "absl/functional/any_invocable.h"
 #include "absl/synchronization/mutex.h"
+#include "bedrock/blocking_pool.h"
 #include "ringwork/io.h"
 #include "ringwork/pool_lists.h"
 
 namespace co {
 
-// clang's -Wthread-safety-negative reads `!mutex_` in an annotation through an
-// operator! that answers the mutex itself, which absl::Mutex lacks (clang's
-// thread safety analysis documentation, "Negative capabilities").
-inline const absl::Mutex &operator!(const absl::Mutex &mutex) {
-  // The analysis wants the mutex itself back, not a copy.
-  // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
-  return mutex;
-}
+// clang needs it for the `!mutex_` of an annotation.
+using bedrock::operator!;
 
 // The answers for one thread that runs coroutines, from any thread. One is
 // enough for all that the thread waits for: its PoolIo and each Event.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// The thread pool's lists, for every order in which its threads can come.
+// The lists of Event and Inbox, for every order in which threads can come.
 #include "ringwork/pool_lists.h"
 
 #include <array>
@@ -231,16 +231,17 @@ bool Applies(const std::array<Place, kOperations> &places, Action action,
 
 // A step begins and ends with the same kind of state: up to three operations,
 // each anywhere. So what holds for one step from any state holds for every
-// sequence of them, and the threads of a pool do nothing else to its lists.
+// sequence of them, and an Event and an Inbox do nothing else to theirs.
 //
 // Not covered:
 // - More than three operations. A call reads and writes the one that it is
 //   about, that one's neighbours and the ends of the list, which three have.
-// - That the locks are held, and that no thread sleeps while there is work.
-//   Clang's thread-safety analysis has the first. pool_test runs real threads,
-//   which ThreadSanitizer can watch.
+// - That the locks are held, and that no thread sleeps while there is an
+// answer.
+//   Clang's thread-safety analysis has the first. event_test and pool_test run
+//   real threads, which ThreadSanitizer can watch.
 // - The call that wakes the Io's thread: here is only when it is made.
-// - The rest of ThreadPool and PoolIo, which pool_test runs.
+// - The rest of Event and Inbox, which event_test runs.
 //
 // The loops give each case values that are known, where crux would otherwise
 // carry every pointer as a choice between all operations.

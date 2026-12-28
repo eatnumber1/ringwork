@@ -74,6 +74,7 @@ cc_library(
         ":run_coroutine",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
+        "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:fd_raw",
         "@bedrock//bedrock:span_of",
         "@bedrock//bedrock:syscalls",
@@ -253,7 +254,7 @@ cc_test(
     ],
 )
 
-# The lists of the thread pool, without its locks: what a proof can follow.
+# The lists of Event and Inbox, without their locks: what a proof can follow.
 cc_library(
     name = "pool_lists",
     srcs = ["pool_lists.cc"],
@@ -276,6 +277,7 @@ cc_library(
         "@absl//absl/base:core_headers",
         "@absl//absl/functional:any_invocable",
         "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking_pool",
     ],
 )
 
@@ -325,18 +327,8 @@ cc_library(
     deps = [
         ":inbox",
         ":io",
-        ":pool_lists",
-        "@absl//absl/base:core_headers",
-        "@absl//absl/base:nullability",
-        "@absl//absl/memory",
-        "@absl//absl/status",
-        "@absl//absl/status:status_macros",
-        "@absl//absl/status:statusor",
-        "@absl//absl/synchronization",
         "@bedrock//bedrock:blocking",
-        "@bedrock//bedrock:status",
-        "@bedrock//bedrock:syscalls",
-        "@bedrock//bedrock:thread",
+        "@bedrock//bedrock:blocking_pool",
     ],
 )
 
@@ -347,12 +339,14 @@ cc_test(
     deps = [
         ":co",
         ":inbox",
+        ":io",
         ":pool",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
         "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
         "@bedrock//bedrock:thread",
@@ -378,6 +372,7 @@ cc_test(
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:syscalls",
         "@bedrock//bedrock:thread",
         "@bedrock//bedrock/testonly:assert_ok_and_assign",
@@ -389,14 +384,22 @@ cc_test(
 
 # Apart, because it replaces unshare(2) for the whole program.
 cc_test(
-    name = "pool_unshare_test",
+    name = "pool_refused_test",
     size = "small",
-    srcs = ["pool_unshare_test.cc"],
+    srcs = ["pool_refused_test.cc"],
     linkopts = ["-Wl,--wrap=_ZN7bedrock8syscalls7unshareEi"],
     deps = [
+        ":co",
+        ":inbox",
         ":pool",
+        "@absl//absl/functional:function_ref",
         "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:status",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
