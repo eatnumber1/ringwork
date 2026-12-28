@@ -11,3 +11,6 @@ accept|co::PoolWork::~PoolWork|its call holds two references
 accept|co::Event::Set|it links each waiter once, so it is as long as they are many, and each goes on in a turn of its own
 accept|co::PollRing::SubmitElsewhere|as co::Ring::SubmitElsewhere
 accept|co::PollRing::inbox|that of its other Io, which is no ring
+accept|co::QueuedTask::~QueuedTask|its call holds two references, and that of its work a pointer
+accept|bedrock::SteadyMap::operator[]|its table has a few places for each coroutine that waited for its turn at the peak, whose frames took far more, and it moves four entries at most
+accept|bedrock::SteadyMap::MoveSome|it moves four entries, and passes by the empty places between them, a byte each, of which there are as many as the line above says

@@ -62,6 +62,11 @@ call may wait for a later one, as for a lock.
 on any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the
 events get their answers back to the thread that waits.
 
+`ringwork/compute.h` has `Compute`, which waits for a call that uses a core. A
+thread makes it once bedrock's `ComputeQueue` has room for it.
+`ringwork/sequence.h` has `Sequence`, for coroutines of one thread that go on
+one after another.
+
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results
 that the test says, and `Choices`, which goes through every such order.

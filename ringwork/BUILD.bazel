@@ -316,10 +316,12 @@ cc_library(
     name = "whole",
     testonly = True,
     deps = [
+        ":compute",
         ":event",
         ":make_loop_io",
         ":pool",
         ":ring",
+        ":sequence",
         ":syscalls",
     ],
 )
@@ -456,6 +458,51 @@ cc_library(
         "@absl//absl/functional:any_invocable",
         "@absl//absl/synchronization",
         "@bedrock//bedrock:blocking_pool",
+    ],
+)
+
+cc_library(
+    name = "compute",
+    srcs = ["compute.cc"],
+    hdrs = ["compute.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":inbox",
+        ":io",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/functional:any_invocable",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:compute_line",
+        "@bedrock//bedrock:compute_queue",
+    ],
+)
+
+cc_test(
+    name = "compute_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["compute_test.cc"],
+    deps = [
+        ":co",
+        ":compute",
+        ":inbox",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking_pool",
+        "@bedrock//bedrock:compute_line",
+        "@bedrock//bedrock:compute_queue",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -603,6 +650,43 @@ cc_test(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     deps = [
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "sequence",
+    srcs = ["sequence.cc"],
+    hdrs = ["sequence.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":inbox",
+        ":io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:steady_map",
+    ],
+)
+
+cc_test(
+    name = "sequence_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["sequence_test.cc"],
+    deps = [
+        ":co",
+        ":sequence",
+        ":status_macros",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
