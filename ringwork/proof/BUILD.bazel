@@ -479,6 +479,31 @@ _PROOFS = [
             ),
         ],
     ),
+    (
+        "turns_answer",
+        "TurnsProof.NothingRunsBetweenAnAnswerAndTheWaiter",
+        [
+            "progress.gave && yields",
+            "progress.gave && !yields",
+            "!progress.gave",
+        ],
+        [
+            planted(
+                name = "return_put_off",
+                src = "//ringwork:co.h",
+                check = "progress.went_on == progress.gave",
+                new = "return promise.HandOver(promise.waiter);",
+                old = "return promise.GoBack();",
+            ),
+            planted(
+                name = "yield_put_off",
+                src = "//ringwork:co.h",
+                check = "progress.went_on == progress.gave",
+                new = "return self.promise().HandOver(self.promise().waiter);",
+                old = "return self.promise().GoBack();",
+            ),
+        ],
+    ),
 ]
 
 cc_test(

@@ -259,6 +259,10 @@ Co<uint32_t> CountOnes(uint32_t times) {
   while (count < times) count += co_await One();
   co_return count;
 }
+// The same one handover later.
+Co<uint32_t> CountOnesLater(uint32_t times) {
+  co_return co_await CountOnes(times);
+}
 // A loop has the thread for one turn, and goes on where it was. The lengths are
 // those around a turn: with all the shorter ones too, crux took over 3 minutes.
 // co_test has loops without end.
@@ -269,7 +273,10 @@ PROVED_TEST(TurnsProof, ALoopEndsInItsTurnOrGoesOnInTheNext) {
   constexpr uint32_t kAround = 2;
   uint32_t times = kInATurn + kAround - Any32UpTo("fewer", 2 * kAround);
   TwoAtATime io;
-  Request<uint32_t> request(io, CountOnes(times));
+  // The last handover of the turn is then to the task, and the one back is not
+  // put off.
+  Request<uint32_t> request(
+      io, Either("later") ? CountOnesLater(times) : CountOnes(times));
   request.Start();
   bool ended = times <= kInATurn;
   EXPECT_TRUE(request.result().has_value() == ended);
@@ -279,6 +286,57 @@ PROVED_TEST(TurnsProof, ALoopEndsInItsTurnOrGoesOnInTheNext) {
   EXPECT_FALSE(io.turns().any_put_off());
   SOMETIMES(ended);
   SOMETIMES(!ended);
+}
+
+// How far a request has come.
+struct Progress {
+  bool gave = false;
+  bool went_on = false;
+};
+Co<int> Give(Progress &progress) {
+  progress.gave = true;
+  co_return 0;
+}
+Generator<int> GiveValue(Progress &progress) {
+  progress.gave = true;
+  co_yield 0;
+  co_return absl::OkStatus();
+}
+Co<uint32_t> GoOnAfter(uint32_t times, bool yields, Progress &progress) {
+  Generator<int> values = GiveValue(progress);
+  uint32_t count = 0;
+  while (count < times) count += co_await One();
+  if (yields) {
+    (void)co_await values.Next();
+  } else {
+    (void)co_await Give(progress);
+  }
+  progress.went_on = true;
+  co_return count;
+}
+// The same one handover later, as each One takes two.
+Co<uint32_t> GoOnLater(uint32_t times, bool yields, Progress &progress) {
+  co_return co_await GoOnAfter(times, yields, progress);
+}
+// Wherever in a turn it is, no other request runs between a co_return or
+// co_yield and what follows the co_await for it.
+PROVED_TEST(TurnsProof, NothingRunsBetweenAnAnswerAndTheWaiter) {
+  constexpr uint32_t kAround = 2;
+  uint32_t times =
+      (Turns::kHandovers / 2) + 1 - Any32UpTo("fewer", 2 * kAround);
+  bool yields = Either("yields");
+  TwoAtATime io;
+  Progress progress;
+  Request<uint32_t> request(io, Either("later")
+                                    ? GoOnLater(times, yields, progress)
+                                    : GoOnAfter(times, yields, progress));
+  request.Start();
+  EXPECT_TRUE(progress.went_on == progress.gave);
+  SOMETIMES(progress.gave && yields);
+  SOMETIMES(progress.gave && !yields);
+  SOMETIMES(!progress.gave);
+  if (io.turns().any_put_off()) io.turns().RunPutOff();
+  EXPECT_TRUE(progress.went_on);
 }
 
 }  // namespace

@@ -40,7 +40,10 @@ running kernel cannot do goes to another `Io`.
 thread. One that goes on without ever waiting, as a loop does whose answers are
 all there, gives the thread back after 128 `co_await`s and the like, and goes on
 once the ring has looked for what else has finished. It does not limit what a
-coroutine computes between two of them.
+coroutine computes between two of them. A `co_await` may so let other requests
+run though it does not wait, but none runs between a `co_return` or `co_yield`
+and what follows the `co_await` for it, unless that is one of a `WhenAll`. So a
+coroutine must not await itself: all of its ends would be in one turn.
 
 `ringwork/poll_ring.h` has `PollRing`, for a system that gives a program no
 io_uring, as many do to containers or to all but root. It waits with poll(2) for

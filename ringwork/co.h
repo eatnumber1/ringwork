@@ -383,13 +383,18 @@ struct PromiseBase {
   // One of these is what goes on when it ends. Neither is, for a request's.
   std::coroutine_handle<> waiter;
   Join *absl_nullable join = nullptr;
-  // Where the coroutine that this one hands the thread to is put off, or this
-  // one before it starts.
+  // Where this one is put off before it starts, or goes on after a co_yield.
   PutOff put_off;
 
   // What to run when the thread goes to `next`.
   std::coroutine_handle<> HandOver(std::coroutine_handle<> next) {
     return scope->io().turns().HandOver(next, put_off);
+  }
+
+  // What to run when this one has answered the one that awaits it.
+  std::coroutine_handle<> GoBack() const {
+    scope->io().turns().Count();
+    return waiter;
   }
 
   std::suspend_always initial_suspend() const noexcept { return {}; }
@@ -445,7 +450,7 @@ struct Promise : PromiseBase {
       if (promise.join != nullptr) {
         return promise.join->TaskEnded(Failed(*promise.value));
       }
-      if (promise.waiter) return promise.HandOver(promise.waiter);
+      if (promise.waiter) return promise.GoBack();
       return std::noop_coroutine();
     }
     void await_resume() const noexcept {}
@@ -474,7 +479,7 @@ struct GeneratorPromise : PromiseBase {
     bool await_ready() const noexcept { return false; }
     std::coroutine_handle<> await_suspend(
         std::coroutine_handle<GeneratorPromise> self) const noexcept {
-      return self.promise().HandOver(self.promise().waiter);
+      return self.promise().GoBack();
     }
     void await_resume() const noexcept {}
   };
