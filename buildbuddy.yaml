@@ -37,8 +37,9 @@ actions:
     steps:
       # A saved machine has the files of its last run, in /tmp too.
       - run: rm -f /tmp/failed
+      # 200 jobs: the 64 of --config=remote are for a machine that people share.
       # A pull request from a fork gets no key, so it fails here at once.
-      - run: printf '%s\n' "common:remote --remote_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY:?this is a fork; to submit it, push its commits to a branch of this repository}" "common:remote --bes_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY" "common --config=remote --noshow_progress --color=no --curses=no" >"$HOME/.bazelrc"
+      - run: printf '%s\n' "common:remote --remote_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY:?this is a fork; to submit it, push its commits to a branch of this repository}" "common:remote --bes_header=x-buildbuddy-api-key=$BUILDBUDDY_API_KEY" "common --config=remote --jobs=200 --noshow_progress --color=no --curses=no" >"$HOME/.bazelrc"
       - run: git fetch origin main
       # The queue submits by a rebase, which leaves merge commits out, and with
       # them whatever they changed: a conflict that one resolved, say. On the
