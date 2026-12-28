@@ -15,6 +15,7 @@
 #include "bedrock/blocking_pool.h"
 #include "bedrock/status.h"
 #include "bedrock/testonly/assert_ok_and_assign.h"
+#include "bedrock/testonly/wrapper_calls.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
@@ -40,6 +41,11 @@ std::atomic<int> g_threads = 0;
 absl::Status FakeUnshare(int flags) __asm__(
     "__wrap__ZN7bedrock8syscalls7unshareEi");
 absl::Status FakeUnshare(int) {
+  [[gnu::section("dcfs_wrappers"),
+    gnu::used]] static constinit bedrock::WrapperCalls
+      calls asm("__dcfs_wrapper_calls__ZN7bedrock8syscalls7unshareEi"){
+          bedrock::WrapperScope::kSuite, ""};
+  calls.Fired();
   if (++g_threads == 1) return absl::OkStatus();
   return bedrock::ErrnoToStatus(ENOMEM, "unshare");
 }
