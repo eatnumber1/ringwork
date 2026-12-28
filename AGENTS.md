@@ -24,7 +24,7 @@ that needs one does not hold, and this does:
   the label `submit` on the pull request, and Mergify's merge queue submits it
   ([README.md](/README.md#submitting-a-change)).
 - Tests before landing: the queue submits a pull request only if its check
-  `test` passes on top of `main`.
+  `//:presubmit` passes on top of `main`.
 
 ## What protects the product
 
