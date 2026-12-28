@@ -10,10 +10,12 @@
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -24,6 +26,7 @@
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
 #include "bedrock/fd.h"
+#include "bedrock/proc_file.h"
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "gmock/gmock.h"
@@ -37,9 +40,12 @@ namespace {
 
 using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
+using ::testing::AllOf;
 using ::testing::Each;
 using ::testing::Eq;
+using ::testing::Gt;
 using ::testing::HasSubstr;
+using ::testing::Lt;
 using ::testing::Not;
 using ::testing::Optional;
 
@@ -241,16 +247,45 @@ TEST(RingEntryTest, ACommandFillsTheEntryToItsEnd) {
   EXPECT_THAT(entry.sqe.splice_fd_in, Eq(0));
 }
 
-// A mapping left behind keeps the ring alive, and with it a FUSE connection
-// whose commands are on it. liburing 2.5 left one of a ring like ours.
-TEST_F(RingTest, LeavesNothingMappedAtItsEnd) {
+// A mapping keeps the ring alive, and with it a FUSE connection whose commands
+// are on it: after the ring's end, as liburing 2.5 left one of a ring like
+// ours, or after a kill of the process, while another task still has its
+// memory.
+TEST_F(RingTest, LeavesNothingMapped) {
   auto mapped = [] {
     std::ifstream maps("/proc/self/maps");
     return std::string(std::istreambuf_iterator<char>(maps), {});
   };
-  EXPECT_THAT(mapped(), HasSubstr("[io_uring]"));
+  EXPECT_THAT(mapped(),
+              AllOf(HasSubstr("[stack]"), Not(HasSubstr("[io_uring]"))));
   ring_ = nullptr;
   EXPECT_THAT(mapped(), Not(HasSubstr("[io_uring]")));
+}
+
+TEST(RingCreateTest, ItsMemoryGoesWithTheRing) {
+  auto pages = []() -> int64_t {
+    absl::StatusOr<std::string> sizes =
+        bedrock::ReadProcFile("/proc/self/statm");
+    if (!sizes.ok()) {
+      ADD_FAILURE() << sizes.status();
+      return 0;
+    }
+    int64_t all = 0;
+    std::istringstream(*sizes) >> all;
+    return all;
+  };
+  FakeIo blocking;
+  absl::StatusOr<bedrock::FileDescriptor> wake = bedrock::syscalls::eventfd(0);
+  ASSERT_THAT(wake, IsOk());
+  int64_t before = pages();
+  ASSERT_THAT(before, Gt(0));
+  // chosen: many, so that what else is mapped meanwhile is less than theirs.
+  constexpr int kRings = 64;
+  for (int i = 0; i < kRings; ++i) {
+    ASSERT_THAT(Ring::Create(kRings, blocking, *wake, [] {}), IsOk());
+  }
+  // Each ring has two pages or more.
+  EXPECT_THAT(pages(), Lt(before + kRings));
 }
 
 TEST(RingCreateTest, GivesTheErrnoForARingWithoutRoom) {

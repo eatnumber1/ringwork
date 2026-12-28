@@ -5,6 +5,7 @@
 
 #include <liburing.h>
 
+#include <cstddef>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -50,9 +51,18 @@ class Ring : public Io {
   absl::Status RunOnce();
 
  private:
-  Ring(const io_uring &ring, Io &blocking, const bedrock::FileDescriptor &wake,
-       absl::AnyInvocable<void()> on_wake)
-      : ring_(ring),
+  // Not the heap's memory: the kernel may write to it after the ring's end, and
+  // a mapping that is gone leaves it to the kernel.
+  struct Unmap {
+    size_t size;
+    void operator()(void *absl_nonnull memory) const;
+  };
+  using Memory = std::unique_ptr<void, Unmap>;
+
+  Ring(absl_nonnull Memory memory, const io_uring &ring, Io &blocking,
+       const bedrock::FileDescriptor &wake, absl::AnyInvocable<void()> on_wake)
+      : memory_(std::move(memory)),
+        ring_(ring),
         blocking_(blocking),
         wake_(wake),
         on_wake_(std::move(on_wake)) {}
@@ -70,6 +80,8 @@ class Ring : public Io {
   // Takes one completion of `ring_`.
   absl::Status Handle(const io_uring_cqe &completion);
 
+  // What `ring_` shares with the kernel.
+  absl_nonnull Memory memory_;
   io_uring ring_;
   Io &blocking_;
   const bedrock::FileDescriptor &wake_;
