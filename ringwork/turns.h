@@ -17,10 +17,11 @@ struct PutOff {
 };
 
 // Limits how long the coroutines of one Io have the thread before its loop gets
-// it back, by how often they hand it on at a co_await, co_yield or co_return.
-// `co_await IsCancelled()` hands nothing on.
-// Without that, a loop of co_awaits that never wait has it for ever, and no
-// function in it has a loop: each hands the thread on as it returns.
+// it back, by how often they hand it on: a loop of co_awaits that never wait
+// has no loop in any function. `co_await IsCancelled()` hands nothing on. A
+// co_return or co_yield counts but is not put off, so no other request runs
+// before what follows its co_await. The turn still ends, as nothing starts any
+// more and no coroutine awaits itself.
 //
 // An Io's loop does not sleep while any_put_off(), but looks for what has
 // finished all the same, and calls RunPutOff() once each time round.
@@ -52,6 +53,11 @@ class Turns {
     }
     Add(next, place);
     return std::noop_coroutine();
+  }
+
+  // Counts a handover that is not put off.
+  void Count() {
+    if (left_ > 0) --left_;
   }
 
   bool any_put_off() const { return first_ != nullptr; }
