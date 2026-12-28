@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coroutines that wait for operations of an Io.
 //
-//   Co<absl::StatusOr<int>> CountBytes(BorrowedFd fd, std::span<char> buffer) {
+//   Co<absl::StatusOr<int>> LengthOf(BorrowedFd fd, std::span<char> buffer) {
 //     co_return co_await Blocking([&] { return Read(fd, buffer); });
 //   }
 //

@@ -108,6 +108,9 @@ build --host_features=fully_static_link
 # rules"), and what they let pass.
 build --aspects=@bedrock//checks:defs.bzl%source_checks
 build --@bedrock//checks:exceptions=//:source_checks.txt
+# liburing's build in the Bazel registry makes its headers with its configure
+# script, in a genrule.
+build --@bedrock//checks:host_programs_allowed=@@liburing+//:generate_headers
 
 test --test_output=errors
 
