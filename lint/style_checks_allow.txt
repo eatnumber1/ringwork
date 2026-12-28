@@ -15,12 +15,9 @@ ringwork/io.cc|RingEntry::SetFd|raw_fd_access|1
 ringwork/io.cc|RingEntry::SetNewDirectory|raw_fd_access|1
 
 # What there was when the lint came. This part only shrinks.
-ringwork/co.h|<file scope>|char_pointer_string|2
 ringwork/co.h|<file scope>|cppcoreguidelines-special-member-functions|6
 ringwork/co.h|<file scope>|nested_dcfs_namespace|3
 ringwork/co.h|<file scope>|readability-identifier-naming|2
-ringwork/co.h|OnRing|char_pointer_string|1
-ringwork/co.h|OperationAwaiter|char_pointer_string|1
 ringwork/co.h|await_resume|bugprone-unchecked-optional-access|1
 ringwork/co.h|await_suspend|bugprone-unchecked-optional-access|1
 ringwork/co.h|await_transform|modernize-return-braced-init-list|2
@@ -29,7 +26,6 @@ ringwork/co.h|class [[nodiscard]] CoGroup {|cppcoreguidelines-special-member-fun
 ringwork/co.h|class [[nodiscard]] NextValue {|cppcoreguidelines-special-member-functions|1
 ringwork/co.h|class [[nodiscard]] OnRing {|cppcoreguidelines-special-member-functions|1
 ringwork/co.h|initial_suspend|readability-convert-member-functions-to-static|1
-ringwork/co.h|name|char_pointer_string|1
 ringwork/co_test.cc|<file scope>|capturing_mutating_lambda|1
 ringwork/co_test.cc|<file scope>|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/co_test.cc|<file scope>|failure_dropped|1

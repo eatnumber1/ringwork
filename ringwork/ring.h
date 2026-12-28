@@ -6,7 +6,6 @@
 #include <liburing.h>
 
 #include <cstddef>
-#include <deque>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -18,6 +17,7 @@
 #include "bedrock/syscalls.h"
 #include "ringwork/io.h"
 #include "ringwork/loop_io.h"
+#include "ringwork/pool_lists.h"
 
 namespace co {
 
@@ -55,7 +55,7 @@ class Ring final : public LoopIo {
   std::optional<int> Submit(Operation &operation) override;
   void Cancel(Operation &operation) override;
   // That of `blocking`, so `on_wake` has it finish what is answered.
-  Inbox &inbox() override { return blocking_.inbox(); }
+  Inbox &inbox() override { return inbox_; }
 
   // Submits all that was started, waits until something has finished or `wake`
   // is written, and runs the coroutines that waited for what has finished, and
@@ -76,16 +76,19 @@ class Ring final : public LoopIo {
       : memory_(std::move(memory)),
         ring_(ring),
         blocking_(blocking),
+        inbox_(blocking.inbox()),
         wake_(wake),
         on_wake_(std::move(on_wake)) {}
 
   // The entry for `operation` if this ring can carry it out.
   std::optional<RingEntry> EntryFor(const Operation &operation) const;
-  // Moves entries from `waiting_` to the ring while there is room.
+  // Has `blocking_` do it. It is a function of its own for
+  // //ringwork:bounded_work_test, which can't see that `blocking_` is no Ring.
+  std::optional<int> SubmitElsewhere(Operation &operation);
+  // Room for one more entry, which has to be written. Null when it is full.
+  RingEntry *absl_nullable NextEntry();
+  // Gives what waits to the ring while there is room.
   void FillRing();
-  // One poll of `wake_`. It is no read, which could write to this object after
-  // its end.
-  void WatchWake();
 
   // Has the ring do what has come to it, and waits for one completion
   // unless a coroutine is put off.
@@ -97,15 +100,20 @@ class Ring final : public LoopIo {
   absl_nonnull Memory memory_;
   io_uring ring_;
   Io &blocking_;
+  Inbox &inbox_;
   const bedrock::FileDescriptor &wake_;
   absl::AnyInvocable<void()> on_wake_;
   absl_nullable std::unique_ptr<io_uring_probe, decltype(&io_uring_free_probe)>
       known_{nullptr, &io_uring_free_probe};
   // The number of RegisterFile's descriptor.
   std::optional<int> registered_;
-  // In the order they were started. A cancellation is behind its operation, so
-  // it cannot meet a later one at the same address.
-  std::deque<RingEntry> waiting_;
+  // Whether to have the ring poll `wake_` once. It is no read, which could
+  // write to this object after its end.
+  bool watch_wake_ = true;
+  // Those that the ring had no room for, to be started or cancelled, the oldest
+  // first. One that finishes leaves it, so that its cancellation cannot meet a
+  // later one at the same address.
+  WaitingOperations waiting_;
 };
 
 }  // namespace co

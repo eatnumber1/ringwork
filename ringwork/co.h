@@ -20,6 +20,7 @@
 #include <coroutine>
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -198,19 +199,18 @@ class [[nodiscard]] Blocking {
 // right for IORING_OP_SEND_ZC, while a multishot one ends only when cancelled.
 class [[nodiscard]] OnRing {
  public:
-  OnRing(const char *absl_nonnull name,
-         absl::FunctionRef<void(RingEntry &)> prepare,
+  OnRing(std::string_view name, absl::FunctionRef<void(RingEntry &)> prepare,
          absl::FunctionRef<int()> call)
       : name_(name), prepare_(prepare), call_(call) {}
   OnRing(const OnRing &) = delete;
   OnRing &operator=(const OnRing &) = delete;
 
-  const char *absl_nonnull name() const { return name_; }
+  std::string_view name() const { return name_; }
   absl::FunctionRef<void(RingEntry &)> prepare() const { return prepare_; }
   absl::FunctionRef<int()> call() const { return call_; }
 
  private:
-  const char *absl_nonnull name_;
+  std::string_view name_;
   absl::FunctionRef<void(RingEntry &)> prepare_;
   absl::FunctionRef<int()> call_;
 };
@@ -294,13 +294,16 @@ class Join {
   void set_waiter(std::coroutine_handle<> waiter) { waiter_ = waiter; }
   bool all_ended() const { return left_ == 0; }
 
-  // What to run now that a task has ended. It does not count: whoever awaits a
-  // group again is counted there, or waits.
+  // What to run now that a task has ended.
   std::coroutine_handle<> TaskEnded(bool failed) {
     if (failed) scope_.Cancel();
     --left_;
     if (left_ > 0 || !waiter_) return std::noop_coroutine();
-    return waiter_;
+    return GoOn(waiter_);
+  }
+  // What to run once all have ended.
+  std::coroutine_handle<> GoOn(std::coroutine_handle<> waiter) {
+    return scope_.io().turns().HandOver(waiter, put_off_);
   }
 
  private:
@@ -308,6 +311,7 @@ class Join {
   size_t left_;
   // Null while the tasks are being started.
   std::coroutine_handle<> waiter_;
+  PutOff put_off_;
 };
 
 class OperationAwaiter {
@@ -317,7 +321,7 @@ class OperationAwaiter {
       : operation_(call), scope_(scope) {
     if (io != nullptr) operation_.SetIo(*io);
   }
-  OperationAwaiter(const char *absl_nonnull name,
+  OperationAwaiter(std::string_view name,
                    absl::FunctionRef<void(RingEntry &)> prepare,
                    absl::FunctionRef<int()> call, Scope &scope)
       : name_(name), operation_(prepare, call), scope_(scope) {}
@@ -344,7 +348,7 @@ class OperationAwaiter {
   }
 
  private:
-  const char *absl_nonnull name_ = "Blocking call";
+  std::string_view name_ = "Blocking call";
   Operation operation_;
   Scope &scope_;
   bool submitted_ = false;
@@ -597,9 +601,7 @@ class GroupAwaiter {
   std::coroutine_handle<> await_suspend(std::coroutine_handle<> waiter) {
     std::apply([this](auto... handle) { (this->Start(handle), ...); },
                handles_);
-    if (join_.all_ended()) {
-      return join_.scope().io().turns().HandOver(waiter, put_off_);
-    }
+    if (join_.all_ended()) return join_.GoOn(waiter);
     join_.set_waiter(waiter);
     return std::noop_coroutine();
   }
@@ -616,11 +618,11 @@ class GroupAwaiter {
   void Start(Handle handle) {
     handle.promise().scope = &join_.scope();
     handle.promise().join = &join_;
-    handle.resume();
+    Turns &turns = join_.scope().io().turns();
+    turns.Run(turns.HandOver(handle, handle.promise().put_off));
   }
 
   Join join_;
-  PutOff put_off_;
   std::tuple<typename Unawaited<T>::Handle...> handles_;
 };
 

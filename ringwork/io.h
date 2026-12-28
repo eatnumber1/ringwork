@@ -10,8 +10,10 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include "absl/base/nullability.h"
+#include "absl/functional/any_invocable.h"
 #include "absl/functional/function_ref.h"
 #include "bedrock/blocking_pool.h"
 #include "bedrock/fd.h"
@@ -50,6 +52,21 @@ static_assert(sizeof(RingEntry) == RingEntry::kSize);
 static_assert(offsetof(io_uring_sqe, cmd) ==
               RingEntry::kSize - RingEntry::kCommandSize);
 
+// What a thread pool runs for an operation. It ends in a function of its own
+// for
+// //ringwork:bounded_work_test, which can't tell what a call holds.
+struct PoolWork {
+  explicit PoolWork(absl::AnyInvocable<void() &&> call)
+      : work(std::move(call)) {}
+  PoolWork(const PoolWork &) = delete;
+  PoolWork &operator=(const PoolWork &) = delete;
+  PoolWork(PoolWork &&) = delete;
+  PoolWork &operator=(PoolWork &&) = delete;
+  ~PoolWork();
+
+  bedrock::BlockingPool::Work work;
+};
+
 // One operation in flight. It lives in the frame of the coroutine that awaits
 // it, so it stays where it is until it has finished.
 class Operation {
@@ -78,13 +95,13 @@ class Operation {
   // buffers. The first is what the coroutine gets.
   void AnswerEarly(int result);
 
-  // Hands `result`, or an earlier answer, to the coroutine that waits, and gives
-  // it a turn (Turns). The operation may be gone when this returns.
+  // Hands `result`, or an earlier answer, to the coroutine that waits, and
+  // gives it a turn (Turns). The operation may be gone when this returns.
   void Finish(int result);
 
   int result() const { return result_; }
 
-  // What a thread pool, or an Event, keeps of an operation that it has in
+  // What a thread pool, an Event or a Ring keeps of an operation that it has in
   // flight, so that it allocates nothing. Nobody else touches it
   // (ringwork/pool_lists.h).
   struct InPool {
@@ -93,14 +110,23 @@ class Operation {
     Operation *absl_nullable next = nullptr;
     // Where its answer goes, if it waits for an event.
     Inbox *absl_nullable inbox = nullptr;
-    // Whether it waits for the event.
+    // Whether it waits for the event, or for room in the ring.
     bool waits = false;
     // Its call, for a thread pool.
-    std::optional<bedrock::BlockingPool::Work> work = std::nullopt;
+    std::optional<PoolWork> work = std::nullopt;
     // What Finish is to be given, once there is an answer.
     int result = 0;
   };
   InPool in_pool;
+  // The same for a Ring alone.
+  struct InRing {
+    // Whether the ring does it, and not its other Io.
+    bool taken = false;
+    // Whether the ring has its entry.
+    bool given = false;
+    bool cancelled = false;
+  };
+  InRing in_ring;
 
  private:
   friend class Scope;

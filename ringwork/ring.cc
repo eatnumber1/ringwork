@@ -13,6 +13,7 @@
 #include <optional>
 #include <utility>
 
+#include "absl/base/attributes.h"
 #include "absl/base/nullability.h"
 #include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
@@ -24,6 +25,17 @@
 #include "ringwork/io.h"
 
 namespace co {
+namespace {
+
+RingEntry CancellationOf(Operation &operation) {
+  RingEntry entry = {};
+  io_uring_prep_cancel(&entry.sqe, &operation, 0);
+  // It has no operation to finish.
+  io_uring_sqe_set_data(&entry.sqe, nullptr);
+  return entry;
+}
+
+}  // namespace
 
 absl::StatusOr<std::unique_ptr<Ring>> Ring::Create(
     unsigned entries, Io &blocking, const bedrock::FileDescriptor &wake,
@@ -66,7 +78,6 @@ absl::StatusOr<std::unique_ptr<Ring>> Ring::Create(
   // Saves a look-up of the ring's descriptor in each system call. Without it
   // the ring does the same, so a failure is no matter.
   io_uring_register_ring_fd(&ring->ring_);
-  ring->WatchWake();
   return ring;
 }
 
@@ -107,46 +118,71 @@ std::optional<RingEntry> Ring::EntryFor(const Operation &operation) const {
   return entry;
 }
 
+ABSL_ATTRIBUTE_NOINLINE std::optional<int> Ring::SubmitElsewhere(
+    Operation &operation) {
+  return blocking_.Submit(operation);
+}
+
+RingEntry *absl_nullable Ring::NextEntry() {
+  // The ring gives the first half of one of its 128-byte entries.
+  return reinterpret_cast<RingEntry *>(io_uring_get_sqe(&ring_));
+}
+
 std::optional<int> Ring::Submit(Operation &operation) {
   std::optional<RingEntry> entry = EntryFor(operation);
-  if (!entry.has_value()) return blocking_.Submit(operation);
-  waiting_.push_back(*entry);
+  if (!entry.has_value()) return SubmitElsewhere(operation);
+  operation.in_ring.taken = true;
+  RingEntry *room = waiting_.empty() ? NextEntry() : nullptr;
+  if (room != nullptr) {
+    *room = *entry;
+    operation.in_ring.given = true;
+  } else {
+    waiting_.Add(operation);
+  }
   return std::nullopt;
 }
 
 void Ring::Cancel(Operation &operation) {
-  if (!EntryFor(operation).has_value()) {
+  if (!operation.in_ring.taken) {
     blocking_.Cancel(operation);
     return;
   }
-  RingEntry entry = {};
-  io_uring_prep_cancel(&entry.sqe, &operation, 0);
-  // It has no operation to finish.
-  io_uring_sqe_set_data(&entry.sqe, nullptr);
-  waiting_.push_back(entry);
-}
-
-void Ring::WatchWake() {
-  RingEntry entry = {};
-  io_uring_prep_poll_add(&entry.sqe, -1, POLLIN);
-  entry.SetFd(wake_);
-  io_uring_sqe_set_data(&entry.sqe, this);
-  waiting_.push_back(entry);
+  operation.in_ring.cancelled = true;
+  // FillRing starts it first.
+  if (!operation.in_ring.given) return;
+  RingEntry *room = waiting_.empty() ? NextEntry() : nullptr;
+  if (room != nullptr) {
+    *room = CancellationOf(operation);
+  } else {
+    waiting_.Add(operation);
+  }
 }
 
 void Ring::FillRing() {
-  while (!waiting_.empty()) {
-    io_uring_sqe *entry = io_uring_get_sqe(&ring_);
-    if (entry == nullptr) return;
-    // The ring gives the first half of one of its 128-byte entries.
-    *reinterpret_cast<RingEntry *>(entry) = waiting_.front();
-    waiting_.pop_front();
+  while (watch_wake_ || !waiting_.empty()) {
+    RingEntry *room = NextEntry();
+    if (room == nullptr) return;
+    if (watch_wake_) {
+      *room = {};
+      io_uring_prep_poll_add(&room->sqe, -1, POLLIN);
+      room->SetFd(wake_);
+      io_uring_sqe_set_data(&room->sqe, this);
+      watch_wake_ = false;
+    } else if (Operation *operation = waiting_.Take();
+               operation->in_ring.given) {
+      *room = CancellationOf(*operation);
+    } else {
+      // It had an entry in Submit.
+      *room = EntryFor(*operation).value_or(RingEntry());
+      operation->in_ring.given = true;
+      if (operation->in_ring.cancelled) waiting_.Add(*operation);
+    }
   }
 }
 
 absl::Status Ring::SubmitAndWait() {
   FillRing();
-  while (!waiting_.empty()) {
+  while (watch_wake_ || !waiting_.empty()) {
     int submitted = io_uring_submit(&ring_);
     if (submitted < 0) {
       return bedrock::ErrnoToStatus(-submitted, "io_uring_submit");
@@ -154,9 +190,8 @@ absl::Status Ring::SubmitAndWait() {
     FillRing();
   }
   // With a coroutine put off it only looks.
-  int submitted = turns().any_put_off()
-                      ? io_uring_submit_and_get_events(&ring_)
-                      : io_uring_submit_and_wait(&ring_, 1);
+  int submitted = turns().any_put_off() ? io_uring_submit_and_get_events(&ring_)
+                                        : io_uring_submit_and_wait(&ring_, 1);
   if (submitted < 0 && submitted != -EINTR) {
     return bedrock::ErrnoToStatus(-submitted, "io_uring_submit_and_wait");
   }
@@ -168,13 +203,14 @@ absl::Status Ring::Handle(const io_uring_cqe &completion) {
   if (data == this) {
     // Cleared before the call, so that a write during it wakes this again.
     RETURN_IF_ERROR(bedrock::syscalls::eventfd_read(wake_).status());
-    WatchWake();
+    watch_wake_ = true;
     on_wake_();
   } else if (data != nullptr) {
     auto &operation = *static_cast<Operation *>(data);
     if ((completion.flags & IORING_CQE_F_MORE) != 0) {
       operation.AnswerEarly(completion.res);
     } else {
+      waiting_.Withdraw(operation);
       operation.Finish(completion.res);
     }
   }

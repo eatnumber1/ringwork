@@ -41,6 +41,9 @@ class Inbox {
 
  private:
   OperationList TakeAnswered() ABSL_EXCLUSIVE_LOCKS_REQUIRED(!mutex_);
+  // A function of its own for //ringwork:bounded_work_test, which can't tell
+  // what `wake_` is.
+  void Wake() ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_);
 
   absl::Mutex mutex_;
   AnsweredOperations answered_ ABSL_GUARDED_BY(mutex_);

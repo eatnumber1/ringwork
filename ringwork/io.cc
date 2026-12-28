@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "absl/base/attributes.h"
 #include "bedrock/fd.h"
 #include "bedrock/fd_raw.h"
 #include "ringwork/turns.h"
@@ -12,6 +13,8 @@
 namespace co {
 
 Io::~Io() = default;
+
+ABSL_ATTRIBUTE_NOINLINE PoolWork::~PoolWork() = default;
 
 void RingEntry::SetFd(bedrock::DirFd fd) {
   sqe.fd = bedrock::FdAccess::Get(fd);
