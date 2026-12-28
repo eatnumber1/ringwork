@@ -17,13 +17,18 @@ name: Submit label
 
 on:
   pull_request:
-    types: [synchronize, reopened]
+    # `opened`: .mergify.yml asks for this check on every pull request.
+    types: [opened, synchronize, reopened]
 
 permissions:
   pull-requests: write
 
 jobs:
   take-off:  # .mergify.yml names it
+    # Not on the queue's own pull requests: nobody sets the label there, and the
+    # job would wait for a runner. A skipped check is no success to .mergify.yml,
+    # so a branch that takes such a name stays out of the queue.
+    if: ${{ !startsWith(github.head_ref, 'mergify/merge-queue/') }}
     runs-on: ubuntu-24.04
     # Only to end a hang.
     timeout-minutes: 5
