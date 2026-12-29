@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/syscall.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "absl/base/nullability.h"
+#include "absl/log/check.h"
 #include "absl/status/status_macros.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/synchronization/notification.h"
 #include "bedrock/blocking.h"
 #include "bedrock/fd.h"
@@ -61,6 +65,44 @@ Co<Size> SleepsAndReadsOnPurpose() {
   });
 }
 
+// A page of a file that is mapped, and not in memory.
+class PageOnDisk {
+ public:
+  static constexpr size_t kSize = 4096;
+
+  PageOnDisk() {
+    std::string pattern = absl::StrCat(::testing::TempDir(), "/page.XXXXXX");
+    absl::StatusOr<bedrock::FileDescriptor> file =
+        bedrock::syscalls::mkstemp(pattern);
+    CHECK_OK(file);
+    std::string bytes(kSize, '\1');
+    CHECK_OK(bedrock::syscalls::pwrite(*file, bytes.data(), kSize, 0));
+    CHECK_OK(bedrock::syscalls::fsync(*file));
+    CHECK_OK(
+        bedrock::syscalls::posix_fadvise(*file, 0, 0, POSIX_FADV_DONTNEED));
+    absl::StatusOr<void *> memory = bedrock::syscalls::mmap(
+        nullptr, kSize, PROT_READ, MAP_PRIVATE, *file, 0);
+    CHECK_OK(memory);
+    memory_ = *memory;
+  }
+  PageOnDisk(const PageOnDisk &) = delete;
+  PageOnDisk &operator=(const PageOnDisk &) = delete;
+  PageOnDisk(PageOnDisk &&) = delete;
+  PageOnDisk &operator=(PageOnDisk &&) = delete;
+  ~PageOnDisk() { CHECK_OK(bedrock::syscalls::munmap(memory_, kSize)); }
+
+  // Its first byte, which is 1.
+  size_t First() const {
+    return *static_cast<const volatile unsigned char *>(memory_);
+  }
+
+ private:
+  void *absl_nonnull memory_;
+};
+Co<Size> ReadsAPage(const PageOnDisk *absl_nonnull page) {
+  co_return page->First();
+}
+
 // Of a size that malloc keeps no block of for the thread, so that each takes
 // its lock.
 void AllocateOften() {
@@ -100,6 +142,8 @@ void RunToEnd(Co<Size> task) {
 TEST(RunCoroutineTest, LetsACoroutineAllocateAndBlockWhereItSaysSo) {
   RunToEnd(Allocates());
   RunToEnd(SleepsAndReadsOnPurpose());
+  PageOnDisk page;
+  RunToEnd(ReadsAPage(&page));
 }
 
 TEST(RunCoroutineTest, LetsACoroutineWaitForTheLockOfMalloc) {
@@ -121,7 +165,12 @@ TEST(RunCoroutineTest, LetsACoroutineWaitForAStaticThatAnotherThreadMakes) {
 TEST(RunCoroutineDeathTest, SeesOneThatBlocks) {
 #if __has_feature(realtime_sanitizer)
   EXPECT_DEATH(RunToEnd(Reads()), "unsafe function `openat");
-  EXPECT_DEATH(RunToEnd(Sleeps()), "it waited 1 times");
+  auto sleep = [] {
+    // Has the page faults, which the wait would be taken for.
+    RunToEnd(SleepsAndReadsOnPurpose());
+    RunToEnd(Sleeps());
+  };
+  EXPECT_DEATH(sleep(), "it waited 1 times");
 #else
   RunToEnd(Reads());
   RunToEnd(Sleeps());
