@@ -14,10 +14,10 @@ actions:
       pull_request:
         branches: ["main"]
         merge_with_base: false
-      # The machine that the pull requests start from. Not at each push, since a
-      # machine is some 30 GB.
+      # The machine that the pull requests start from. Once a day, not at each
+      # push, since a machine is some 30 GB.
       schedule:
-        crons: ["15 1-23/2 * * *"]
+        crons: ["0 13 * * *"]
     container_image: ubuntu-24.04
     user: buildbuddy
     resource_requests:
@@ -45,7 +45,9 @@ actions:
       # them whatever they changed: a conflict that one resolved, say. On the
       # queue's own pull requests this makes the rebase that will be submitted.
       - run: git -c user.name=ci -c user.email=ci@localhost rebase --keep-base --no-fork-point origin/main
-      - run: git diff --exit-code --stat "$GIT_COMMIT" HEAD
+      # A scheduled run has no pull-request commit, so BuildBuddy leaves
+      # GIT_COMMIT empty; HEAD is already main's commit.
+      - run: git diff --exit-code --stat "${GIT_COMMIT:-HEAD}" HEAD
       - run: bazel test --keep_going //... || echo "FAILED tests" | tee -a /tmp/failed
       # The address and undefined-behaviour sanitizers, and the thread sanitizer.
       - run: bazel test --keep_going --config=sanitize //... || echo "FAILED tests sanitize" | tee -a /tmp/failed

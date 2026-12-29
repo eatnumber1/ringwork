@@ -159,7 +159,7 @@ commits, each fit for `main`.
 
 [BuildBuddy](https://www.buildbuddy.io/docs/workflows-config) makes that check
 (`buildbuddy.yaml`) on a saved machine, whose Bazel has read the tree already;
-`main`'s run every two hours keeps the machine fresh. A step that fails lets the
+`main`'s run once a day keeps the machine fresh. A step that fails lets the
 next ones run, and the last step lists those that failed. A pull request from a
 fork gets no key and fails at once.
 
