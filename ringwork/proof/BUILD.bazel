@@ -4,7 +4,7 @@
 # is testonly.
 load("@bedrock//bedrock/proof:proved_test.bzl", "planted", "proof")
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
-load("@rules_cc//cc:defs.bzl", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 package(default_testonly = 1)
 
@@ -528,5 +528,268 @@ cc_test(
     test = test,
     deps = _PROOF_DEPS,
 ) for name, test, sometimes, plants in _PROOFS]
+
+# co::Stack for every answer. In crux its switch is a stand-in.
+cc_library(
+    name = "stack_steps",
+    hdrs = ["stack_steps.h"],
+    deps = [
+        "//ringwork:stack",
+        "//ringwork:stack_switch",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+    ],
+)
+
+cc_library(
+    name = "stack_switch_stub",
+    srcs = ["proof_only/stack_switch_stub.cc"],
+    deps = [
+        ":stack_steps",
+        "//ringwork:stack_switch",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock/proof:proved_test",
+    ],
+)
+
+_STACK_DEPS = [
+    ":stack_steps",
+    "//ringwork:co",
+    "//ringwork:io",
+    "//ringwork:stack",
+    "@absl//absl/base:nullability",
+    "@absl//absl/functional:function_ref",
+    "@absl//absl/status",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
+    "@googletest//:gtest",
+]
+
+# The name, the test, what it reaches sometimes, and mistakes that it finds.
+_STACK_PROOFS = [
+    (
+        "stack_run",
+        "StackProofTest.TheCallGoesOnAfterItsWait",
+        [
+            "waits.waits == 0",
+            "waits.waits == kMostWaits",
+        ],
+        [
+            planted(
+                name = "ends_early",
+                src = "//ringwork:stack.cc",
+                check = "io.waits()",
+                library = "//ringwork:stack",
+                new = "if (StackWait",
+                old = "while (StackWait",
+            ),
+            planted(
+                name = "goes_on_at_once",
+                src = "//ringwork:stack.cc",
+                check = "waits.begun == i + 1",
+                library = "//ringwork:stack",
+                new = "{ StackWait *next = switch_->GoIn(); " +
+                      "co_await wait->Do(); " +
+                      "if (next != nullptr) co_await next->Do(); }",
+                old = "co_await wait->Do();",
+            ),
+            planted(
+                name = "another_call",
+                src = "//ringwork:stack.cc",
+                check = "the call has gone out",
+                library = "//ringwork:stack",
+                new = "(void)call;",
+                old = "switch_->Begin(call);",
+            ),
+        ],
+    ),
+    (
+        "stack_cancelled",
+        "StackProofTest.ACancelledCallRunsToItsEnd",
+        [
+            "waits.waits == 0",
+            "waits.waits == kMostWaits",
+        ],
+        [planted(
+            name = "stops",
+            src = "//ringwork:stack.cc",
+            check = "waits.ended",
+            library = "//ringwork:stack",
+            new = "{ co_await wait->Do(); if (co_await IsCancelled()) break; }",
+            old = "co_await wait->Do();",
+        )],
+    ),
+    (
+        "stack_await",
+        "StackProofTest.AwaitGivesWhatTheWaitGave",
+        ["got[0] < 0 && got[1] > 0"],
+        [planted(
+            name = "waits_twice",
+            src = "//ringwork:stack.h",
+            check = "got == answers",
+            new = "switch_->GoOut(answer); switch_->GoOut(answer);",
+            old = "switch_->GoOut(answer);",
+        )],
+    ),
+]
+
+cc_test(
+    name = "stack_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["stack_test.cc"],
+    deps = _STACK_DEPS + [":%s_named" % row[0] for row in _STACK_PROOFS] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+_STACK_SWITCH_REPLACED = [
+    "_ZN2co11StackSwitch4MakeEm",
+    "_ZN2co11StackSwitchD1Ev",
+    "_ZN2co11StackSwitchD2Ev",
+    "_ZN2co12SwitchStacksERNS_13StackPositionES1_",
+]
+
+[proof(
+    name = name,
+    errnos = True,
+    not_inlined = _STACK_SWITCH_REPLACED,
+    plants = plants,
+    replaced = _STACK_SWITCH_REPLACED,
+    sometimes = sometimes,
+    source = "stack_test.cc",
+    strategy = "split-dfs",
+    stubs = [":stack_switch_stub"],
+    test = test,
+    deps = _STACK_DEPS,
+) for name, test, sometimes, plants in _STACK_PROOFS]
+
+# The real switch, with what glibc does for it in proof_only/glibc_stack_stubs.cc.
+cc_library(
+    name = "glibc_stack",
+    hdrs = ["glibc_stack.h"],
+    deps = ["@absl//absl/base:nullability"],
+)
+
+cc_library(
+    name = "glibc_stack_stubs",
+    srcs = ["proof_only/glibc_stack_stubs.cc"],
+    deps = [
+        ":glibc_stack",
+        "//ringwork:stack_switch",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/proof:crucible",
+        "@bedrock//bedrock/proof:proved_test",
+    ],
+)
+
+_SWITCH_DEPS = [
+    ":glibc_stack",
+    "//ringwork:stack_switch",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
+    "@googletest//:gtest",
+]
+
+_SWITCH_PROOFS = [
+    (
+        "switch_once",
+        "StackSwitchProofTest.GoesToTheOtherPosition",
+        ["g_glibc_stack.came_back == 1"],
+        [planted(
+            name = "to_itself",
+            src = "//ringwork:stack_switch.cc",
+            check = "a jump to where the other side waits",
+            library = "//ringwork:stack_switch",
+            new = "JumpTo((&to == &from ? to : from).registers, 1);",
+            old = "JumpTo(to.registers, 1);",
+        )],
+    ),
+    (
+        "switch_calls",
+        "StackSwitchProofTest.TheStackRunsEachCallOnce",
+        [
+            "made.ok()",
+            "!made.ok()",
+        ],
+        [
+            planted(
+                name = "whole_mapping",
+                src = "//ringwork:stack_switch.cc",
+                check = "the stack is what is above the guard page",
+                library = "//ringwork:stack_switch",
+                new = "context.uc_stack.ss_sp = memory_.data();",
+                old = "context.uc_stack.ss_sp = bottom();",
+            ),
+            planted(
+                name = "call_first",
+                src = "//ringwork:stack_switch.cc",
+                check = "each call runs once",
+                library = "//ringwork:stack_switch",
+                new = "self->call_(); self->Leave(nullptr);",
+                old = "self->Leave(nullptr);",
+            ),
+            planted(
+                name = "call_twice",
+                src = "//ringwork:stack_switch.cc",
+                check = "each call runs once",
+                library = "//ringwork:stack_switch",
+                new = "self->call_(); self->call_();",
+                old = "self->call_();",
+            ),
+            planted(
+                name = "empty_context",
+                src = "//ringwork:stack_switch.cc",
+                check = "getcontext has filled it in",
+                library = "//ringwork:stack_switch",
+                new = "",
+                old = "getcontext(&context);",
+            ),
+            planted(
+                name = "no_guard",
+                src = "//ringwork:stack_switch.cc",
+                check = "a guard page at the bottom of the stack",
+                library = "//ringwork:stack_switch",
+                new = "bedrock::syscalls::mmap(memory, page, PROT_READ,",
+                old = "bedrock::syscalls::mmap(memory, page, PROT_NONE,",
+            ),
+        ],
+    ),
+]
+
+cc_test(
+    name = "stack_switch_proof_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["stack_switch_proof_test.cc"],
+    deps = _SWITCH_DEPS + [":%s_named" % row[0] for row in _SWITCH_PROOFS] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+[proof(
+    name = name,
+    errnos = True,
+    plants = plants,
+    replaced = [
+        "_ZN7bedrock8syscalls4mmapEPvmiiRKNS_14FileDescriptorEl",
+        "_ZN7bedrock8syscalls6munmapEPvm",
+    ],
+    sometimes = sometimes,
+    source = "stack_switch_proof_test.cc",
+    strategy = "split-dfs",
+    stubs = [":glibc_stack_stubs"],
+    test = test,
+    deps = _SWITCH_DEPS,
+) for name, test, sometimes, plants in _SWITCH_PROOFS]
 
 style_findings_here()
