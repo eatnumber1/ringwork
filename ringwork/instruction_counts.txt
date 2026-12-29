@@ -2,7 +2,8 @@
 # (bedrock/testonly/instruction_counts.h) in the `-c opt` build. The
 # test fails when one is more than kInstructionPolicyPercent above or
 # below its number. The `fn/` rows are the functions with the most
-# instructions of their own, to say what moved.
+# instructions of their own, to say what moved. An operation makes
+# exactly the system calls that have a row `op/NAME:CALL`.
 # shrink-only: count prefix=op/
 # op/NAME COUNT, fn/NAME<TAB>COUNT<TAB>FUNCTION
 op/task50 992434
@@ -11,7 +12,12 @@ op/call 41996
 op/group 109284
 op/event 96572
 op/ring_read 90910
+op/ring_read:io_uring_enter 100
 op/poll_ring_read 274410
+op/poll_ring_read:fcntl 100
+op/poll_ring_read:poll 100
+op/poll_ring_read:preadv2 100
+op/poll_ring_read:statx 100
 fn/task50	326400	free
 fn/task50	243400	co::(anonymous namespace)::AwaitTasks() [clone .resume]'2
 fn/task50	193800	malloc

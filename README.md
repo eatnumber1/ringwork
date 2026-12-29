@@ -104,10 +104,11 @@ on BuildBuddy, whose key is in your `~/.bazelrc`
 ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on your machine.
 
 [`instruction_counts_test`](ringwork/instruction_counts_test.cc) holds how many
-instructions the usual uses of a coroutine take, without the kernel's, to
-[numbers in a file](ringwork/instruction_counts.txt)
+instructions the usual uses of a coroutine take, without the kernel's, and just
+which system calls they make, to [numbers in a file](ringwork/instruction_counts.txt)
 ([how it works](https://github.com/eatnumber1/bedrock#instructions-of-each-operation)).
-When one changes by more than 1%, its failure has the command that corrects the
+When instructions change by more than 1%, or a system call is made more or less
+often, its failure has the command that corrects the
 file. For a number that rises, the commit needs a line
 `Grows: ringwork/instruction_counts.txt REASON`.
 
