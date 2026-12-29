@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Coroutines whose operations finish on a ring, or wherever an Io sends them.
+load("@bedrock//bedrock/testonly:instruction_counts_test.bzl", "instruction_counts_test")
 load("@bedrock//test/qemu:wrapper_calls.bzl", "wrapped_cc_test")
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@bedrock//tools/blocking:blocking_calls.bzl", "blocking_calls_test")
@@ -522,6 +523,33 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "@liburing",
+    ],
+)
+
+instruction_counts_test(
+    name = "instruction_counts_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["instruction_counts_test.cc"],
+    pins = "instruction_counts.txt",
+    # BuildBuddy's executors have no io_uring: ENOSYS.
+    tags = ["no-remote-exec"],
+    deps = [
+        ":co",
+        ":event",
+        ":loop_io",
+        ":poll_ring",
+        ":ring",
+        ":syscalls",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/log:check",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
