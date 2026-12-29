@@ -45,6 +45,10 @@ run though it does not wait, but none runs between a `co_return` or `co_yield`
 and what follows the `co_await` for it, unless that is one of a `WhenAll`. So a
 coroutine must not await itself: all of its ends would be in one turn.
 
+`ringwork/frame_memory.h` has `FrameMemory`, for a thread that serves many
+requests: while it lives, a coroutine that starts there gets the memory of one
+that has ended, and malloc is not asked.
+
 `ringwork/poll_ring.h` has `PollRing`, for a system that gives a program no
 io_uring, as many do to containers or to all but root. It waits with poll(2) for
 pipes, sockets and devices, and the rest goes to another `Io`.

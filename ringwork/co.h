@@ -29,6 +29,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/status.h"
+#include "ringwork/frame_memory.h"
 #include "ringwork/io.h"
 #include "ringwork/turns.h"
 
@@ -378,6 +379,14 @@ template <typename T>
 class NextAwaiter;
 
 struct PromiseBase {
+  // The compiler calls them for the coroutine's frame.
+  static void *absl_nonnull operator new(size_t size) {
+    return FrameMemory::Take(size);
+  }
+  static void operator delete(void *absl_nonnull frame, size_t size) {
+    FrameMemory::Give(frame, size);
+  }
+
   // Set by whoever starts the coroutine.
   Scope *absl_nullable scope = nullptr;
   // One of these is what goes on when it ends. Neither is, for a request's.

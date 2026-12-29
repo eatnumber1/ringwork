@@ -4,6 +4,7 @@ load("@bedrock//test/qemu:wrapper_calls.bzl", "wrapped_cc_test")
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@bedrock//tools/blocking:blocking_calls.bzl", "blocking_calls_test")
 load("@bedrock//tools/bounded:bounded_work.bzl", "bounded_work_test")
+load("@bedrock//tools/build_settings:host_only.bzl", "NOT_SANITIZER_COMPATIBLE")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("//ringwork/testonly:failing_calls.bzl", "FAILING_CALLS")
 
@@ -12,6 +13,7 @@ exports_files(
     [
         "co.h",
         "durable_sync.cc",
+        "frame_memory.h",
         "mutex.cc",
         "held_operations.cc",
         "io.cc",
@@ -123,6 +125,7 @@ cc_library(
     hdrs = ["co.h"],
     visibility = ["//visibility:public"],
     deps = [
+        ":frame_memory",
         ":io",
         ":turns",
         "@absl//absl/base:nullability",
@@ -522,6 +525,35 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "@liburing",
+    ],
+)
+
+# The memory of coroutines.
+cc_library(
+    name = "frame_memory",
+    srcs = ["frame_memory.cc"],
+    hdrs = ["frame_memory.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@absl//absl/base:config",
+        "@absl//absl/base:nullability",
+    ],
+)
+
+cc_test(
+    name = "frame_memory_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["frame_memory_test.cc"],
+    # A sanitizer's build has its own malloc, and coroutines always ask it.
+    target_compatible_with = NOT_SANITIZER_COMPATIBLE,
+    deps = [
+        ":co",
+        ":frame_memory",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
