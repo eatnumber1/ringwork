@@ -62,6 +62,9 @@ call may wait for a later one, as for a lock.
 on any thread. `ringwork/inbox.h` has `Inbox`, through which the pool and the
 events get their answers back to the thread that waits.
 
+`ringwork/stack.h` has `Stack`, for a C library whose callbacks are to wait
+([stack.md](ringwork/stack.md)).
+
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results
 that the test says, and `Choices`, which goes through every such order.
@@ -70,7 +73,8 @@ that the test says, and `Choices`, which goes through every such order.
 of the kernel, with crux-llvm and
 [bedrock's proof rules](https://github.com/eatnumber1/bedrock#proofs). Each
 proof fixes the order of the answers and the moment of a cancellation. It also
-proves that a `PollRing` answers each operation that it holds once.
+proves that a `PollRing` answers each operation that it holds once, and that a
+`Stack` gives its call what each wait gave, and switches to the right place.
 
 A cancellation asks for an early end and never drops anything: the kernel may
 still write to a buffer, so each operation is waited for.
