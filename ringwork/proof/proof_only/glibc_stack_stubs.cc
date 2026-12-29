@@ -33,8 +33,10 @@ using ::bedrock::Either;
 
 // The size of a page of x86-64.
 constexpr size_t kPage = 4096;
-// A stack of one page, and its guard.
-constexpr size_t kMostPages = 2;
+// A guard of 64 KiB, and a stack of one page.
+constexpr size_t kGuardPages = 16;
+constexpr size_t kMostPages = kGuardPages + 1;
+constexpr size_t kGuard = kGuardPages * kPage;
 
 alignas(kPage) std::byte g_pages[kMostPages * kPage];
 
@@ -108,9 +110,9 @@ void LibcMakecontext(ucontext_t *absl_nonnull context,
                      void *absl_nonnull function, int count,
                      void *absl_nonnull argument) {
   Check(context == g_glibc_stack.filled, "getcontext has filled it in");
-  Check(g_glibc_stack.guarded && context->uc_stack.ss_sp == &g_pages[kPage] &&
-            context->uc_stack.ss_size == g_glibc_stack.size - kPage,
-        "the stack is what is above the guard page");
+  Check(g_glibc_stack.guarded && context->uc_stack.ss_sp == &g_pages[kGuard] &&
+            context->uc_stack.ss_size == g_glibc_stack.size - kGuard,
+        "the stack is what is above the guard");
   Check(context->uc_link == nullptr && count == 1,
         "a function that does not return, of one pointer");
   g_glibc_stack.argument = argument;
@@ -145,8 +147,8 @@ absl::StatusOr<void *absl_nonnull> SyscallsMmap(
   bool is_guard = g_glibc_stack.memory != nullptr;
   if (is_guard) {
     Check(addr == g_glibc_stack.memory && (flags & MAP_FIXED) != 0 &&
-              prot == PROT_NONE && length == kPage,
-          "a guard page at the bottom of the stack");
+              prot == PROT_NONE && length == kGuard,
+          "a guard at the bottom of the stack");
   } else {
     Check(addr == nullptr && (flags & MAP_FIXED) == 0 &&
               prot == (PROT_READ | PROT_WRITE) && length <= sizeof g_pages,
