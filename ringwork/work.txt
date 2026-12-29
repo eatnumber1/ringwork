@@ -1,6 +1,6 @@
 # What bounded_work_test takes on trust in ringwork. @bedrock//tools/bounded has
 # the list that all share, and says what the lines mean.
-# shrink-only: no
+# shrink-only: bars:2 prefix=accept| prefix=never|
 
 accept|co::RunCoroutine|what it runs counts in the turn (Turns), and a turn ends
 accept|co::Ring::SubmitElsewhere|a ring's other Io is no ring, and each Io's own Submit is proved

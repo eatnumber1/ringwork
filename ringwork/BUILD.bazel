@@ -537,6 +537,7 @@ instruction_counts_test(
     deps = [
         ":co",
         ":event",
+        ":io",
         ":loop_io",
         ":poll_ring",
         ":ring",

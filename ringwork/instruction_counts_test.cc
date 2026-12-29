@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include "absl/base/attributes.h"
 #include "absl/log/check.h"
@@ -21,6 +22,7 @@
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
 #include "ringwork/event.h"
+#include "ringwork/io.h"
 #include "ringwork/loop_io.h"
 #include "ringwork/poll_ring.h"
 #include "ringwork/ring.h"
@@ -76,6 +78,27 @@ Co<int> CallTwice() {
 Co<int> WaitFor(Event &event) {
   CHECK_OK(co_await event.Wait());
   co_return 1;
+}
+
+struct Waiting {
+  Waiting(Io &io, Event &event) : request(io, WaitFor(event)) {}
+  Request<int> request;
+};
+
+// What each of the requests holds that wait for one event.
+void CountWaiting(std::string_view operation) {
+  FakeIo io;
+  Event event;
+  std::vector<std::unique_ptr<Waiting>> all;
+  all.reserve(kTimes);
+  auto wait = [&] {
+    all.push_back(std::make_unique<Waiting>(io, event));
+    all.back()->request.Start();
+  };
+  bedrock::CountHeld(operation, [&] { Counted(wait); });
+  event.Set();
+  io.inbox().FinishAnswered();
+  for (const auto &one : all) CHECK_EQ(one->request.result(), 1);
 }
 
 // Coroutines that wait for nothing, or for what the test finishes.
@@ -137,19 +160,23 @@ void CountRead(std::string_view operation) {
 }
 
 TEST(InstructionCountsTest, EachOperationHasItsNumber) {
-  constexpr std::array<std::string_view, 7> kOperations = {
+  constexpr std::array<std::string_view, 8> kOperations = {
       "task50", "value50",   "call",          "group",
-      "event",  "ring_read", "poll_ring_read"};
+      "event",  "ring_read", "poll_ring_read", "waiting"};
+  constexpr std::array<std::string_view, 1> kHeld = {"waiting"};
   constexpr std::array<std::string_view, 1> kTestOnly = {"co::FakeIo::"};
   bedrock::ExpectPinnedInstructions(
       {.names = kOperations,
        .code = {.loop_entry = "void co::(anonymous namespace)::Counted<",
                 .test_only = kTestOnly,
                 .trampolines = kTestOnly,
-                .hooks = {}}},
+                .hooks = {}},
+       .held = kHeld},
       [](std::string_view operation) {
         if (operation.ends_with("ring_read")) {
           CountRead(operation);
+        } else if (operation == "waiting") {
+          CountWaiting(operation);
         } else {
           CountCoroutine(operation);
         }
