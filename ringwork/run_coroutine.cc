@@ -18,11 +18,20 @@ namespace co {
 #if __has_feature(realtime_sanitizer)
 namespace {
 
-// How often this thread has waited, but for the waits on purpose.
-int64_t Waits() {
+struct Counts {
+  // How often this thread has waited, but for the waits on purpose.
+  int64_t waits;
+  // The page faults that had to read from a disk.
+  int64_t major_faults;
+  // The others. One may wait for a page that something else reads or writes.
+  int64_t minor_faults;
+};
+Counts CountsOfThread() {
   struct rusage usage = {};
   getrusage(RUSAGE_THREAD, &usage);
-  return usage.ru_nvcsw - bedrock::WaitsOnPurpose();
+  return {.waits = usage.ru_nvcsw - bedrock::WaitsOnPurpose(),
+          .major_faults = usage.ru_majflt,
+          .minor_faults = usage.ru_minflt};
 }
 
 void ResumeInRealTime(std::coroutine_handle<> coroutine) noexcept
@@ -33,10 +42,14 @@ void ResumeInRealTime(std::coroutine_handle<> coroutine) noexcept
 }  // namespace
 
 void RunCoroutine(std::coroutine_handle<> coroutine) {
-  const int64_t before = Waits();
+  const Counts before = CountsOfThread();
   ResumeInRealTime(coroutine);
-  const int64_t waits = Waits() - before;
-  if (waits > 0) {
+  const Counts after = CountsOfThread();
+  const int64_t waits = after.waits - before.waits;
+  // Nothing tells how often a page fault waited. One that reads from a disk may
+  // do so several times, and any other once.
+  if (after.major_faults == before.major_faults &&
+      waits > after.minor_faults - before.minor_faults) {
     std::fprintf(stderr,
                  "A coroutine blocked its thread: it waited %jd times\n",
                  intmax_t{waits});
