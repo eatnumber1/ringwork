@@ -10,7 +10,8 @@
 # fails, Mergify splits it to find the pull request at fault.
 merge_queue:
   max_parallel_checks: 2
-  status_comments: outcomes
+  status_comments: none
+  queue_controls_comment: false
 
 merge_protections_settings:
   # A pull request that meets these enters the queue once queue_conditions hold.
