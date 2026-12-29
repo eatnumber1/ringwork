@@ -792,4 +792,609 @@ cc_test(
     deps = _SWITCH_DEPS,
 ) for name, test, sometimes, plants in _SWITCH_PROOFS]
 
+# The locks of a connection to an SQLite database, in every state of two.
+cc_library(
+    name = "sqlite_lock_steps",
+    hdrs = ["sqlite_lock_steps.h"],
+    deps = [
+        "//ringwork:sqlite_byte_locks",
+        "@absl//absl/base:nullability",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+cc_library(
+    name = "sqlite_byte_locks_stub",
+    srcs = ["proof_only/sqlite_byte_locks_stub.cc"],
+    deps = [
+        ":sqlite_lock_steps",
+        "//ringwork:sqlite_byte_locks",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/proof:proved_test",
+    ],
+)
+
+_SQLITE_LOCK_DEPS = [
+    ":sqlite_lock_steps",
+    "//ringwork:sqlite_byte_locks",
+    "//ringwork:sqlite_lock",
+    "@absl//absl/base:nullability",
+    "@absl//absl/status",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
+    "@bedrock//bedrock:syscalls",
+    "@googletest//:gtest",
+    "@sqlite//:sqlite3",
+]
+
+_SQLITE_LOCK_PROOFS = [
+    (
+        "sqlite_lock_raise",
+        "SqliteLockTest.RaiseGivesTheLevelUnlessTheOtherIsInTheWay",
+        [
+            "raised.ok() && level == SQLITE_LOCK_EXCLUSIVE && " +
+            "own.level == SQLITE_LOCK_SHARED",
+            "raised.ok() && other.level == SQLITE_LOCK_RESERVED",
+            "!raised.ok() && now.level == SQLITE_LOCK_PENDING",
+        ],
+        [
+            planted(
+                name = "past_a_waiting_writer",
+                src = "//ringwork:sqlite_lock.cc",
+                check = "raised.ok() == !in_the_way",
+                library = "//ringwork:sqlite_lock",
+                new = "RETURN_IF_ERROR(LockBytes(fd_, F_UNLCK, kPending, 1));",
+                old = "RETURN_IF_ERROR(LockBytes(fd_, F_RDLCK, kPending, 1));",
+            ),
+            planted(
+                name = "two_writers",
+                src = "//ringwork:sqlite_lock.cc",
+                check = "MayBeTogether(now, other)",
+                library = "//ringwork:sqlite_lock",
+                new = "LockBytes(fd_, F_WRLCK, kReserved, 1).IgnoreError();",
+                old = "RETURN_IF_ERROR(LockBytes(fd_, F_WRLCK, kReserved, 1));",
+            ),
+            planted(
+                name = "pending_kept",
+                src = "//ringwork:sqlite_lock.cc",
+                check = "!exactly || held == wanted",
+                library = "//ringwork:sqlite_lock",
+                new = "",
+                old = "shared.Update(LockBytes(fd_, F_UNLCK, kPending, 1));",
+            ),
+            planted(
+                name = "readers_unseen",
+                src = "//ringwork:sqlite_lock.cc",
+                check = "AtLeast(held, wanted)",
+                library = "//ringwork:sqlite_lock",
+                new = "if (level_ == SQLITE_LOCK_RESERVED) { level_ = level;",
+                old = "if (level_ == SQLITE_LOCK_RESERVED) {",
+            ),
+        ],
+    ),
+    (
+        "sqlite_lock_lower",
+        "SqliteLockTest.LowerGivesUpWhatIsAboveTheLevel",
+        [
+            "lowered.ok() && own.level == SQLITE_LOCK_EXCLUSIVE && " +
+            "level == SQLITE_LOCK_SHARED",
+            "lowered.ok() && other.level == SQLITE_LOCK_RESERVED",
+        ],
+        [
+            planted(
+                name = "level_kept_after_a_failure",
+                src = "//ringwork:sqlite_lock.cc",
+                check = "AtLeast(held, wanted)",
+                library = "//ringwork:sqlite_lock",
+                new = "RETURN_IF_ERROR(LockBytes(fd_, F_UNLCK, kPending, " +
+                      "2)); " +
+                      "level_ = level; return absl::OkStatus();",
+                old = "level_ = level;\n  return LockBytes(fd_, F_UNLCK, " +
+                      "kPending, 2);",
+            ),
+            planted(
+                name = "reserved_kept",
+                src = "//ringwork:sqlite_lock.cc",
+                check = "!exactly || held == wanted",
+                library = "//ringwork:sqlite_lock",
+                new = "return LockBytes(fd_, F_UNLCK, kPending, 1);",
+                old = "return LockBytes(fd_, F_UNLCK, kPending, 2);",
+            ),
+        ],
+    ),
+    (
+        "sqlite_lock_any_reserved",
+        "SqliteLockTest.AnyReservedSeesTheOther",
+        [
+            "any.ok() && *any && own.level == SQLITE_LOCK_SHARED",
+            "any.ok() && !*any && other.level == SQLITE_LOCK_SHARED",
+        ],
+        [planted(
+            name = "own_alone",
+            src = "//ringwork:sqlite_lock.cc",
+            check = "*any == (own.level >= SQLITE_LOCK_RESERVED || " +
+                    "other_locks.reserved != F_UNLCK)",
+            library = "//ringwork:sqlite_lock",
+            new = "return other == F_RDLCK;",
+            old = "return other != F_UNLCK;",
+        )],
+    ),
+]
+
+cc_test(
+    name = "sqlite_lock_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["sqlite_lock_test.cc"],
+    deps = _SQLITE_LOCK_DEPS +
+           [":%s_named" % row[0] for row in _SQLITE_LOCK_PROOFS] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+[proof(
+    name = name,
+    errnos = True,
+    plants = plants,
+    replaced = [
+        "_ZN2co12LockInTheWayERKN7bedrock14FileDescriptorEsll",
+        "_ZN2co9LockBytesERKN7bedrock14FileDescriptorEsll",
+    ],
+    sometimes = sometimes,
+    source = "sqlite_lock_test.cc",
+    stubs = [":sqlite_byte_locks_stub"],
+    test = test,
+    deps = _SQLITE_LOCK_DEPS,
+) for name, test, sometimes, plants in _SQLITE_LOCK_PROOFS]
+
+cc_library(
+    name = "sqlite_wal_lock_steps",
+    hdrs = ["sqlite_wal_lock_steps.h"],
+    deps = [
+        "@absl//absl/base:nullability",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite_wal_byte_locks_stub",
+    srcs = ["proof_only/sqlite_wal_byte_locks_stub.cc"],
+    deps = [
+        ":sqlite_wal_lock_steps",
+        "//ringwork:sqlite_byte_locks",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/proof:proved_test",
+    ],
+)
+
+_SQLITE_WAL_LOCKS_DEPS = [
+    ":sqlite_wal_lock_steps",
+    "//ringwork:sqlite_byte_locks",
+    "//ringwork:sqlite_wal_locks",
+    "@absl//absl/base:nullability",
+    "@absl//absl/status",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
+    "@bedrock//bedrock:syscalls",
+    "@googletest//:gtest",
+    "@sqlite//:sqlite3",
+]
+
+_SQLITE_WAL_LOCKS_PROOFS = [
+    (
+        "sqlite_wal_join",
+        "SqliteWalLocksTest.JoinLetsNobodyReadWhatACrashLeft",
+        [
+            "joined.code == SQLITE_OK && empty.done()",
+            "joined.code == SQLITE_OK && !empty.done()",
+            "joined.code == SQLITE_BUSY && other == F_UNLCK",
+        ],
+        [
+            (
+                "never_emptied",
+                "joined.code != SQLITE_OK || !kernel.stale",
+                "absl::Status emptied = empty();",
+                "static_cast<void>(empty); absl::Status emptied = " +
+                "absl::OkStatus();",
+            ),
+            (
+                "asks_for_its_own_beside_others",
+                "kernel.failed || other != F_RDLCK || joined.code == SQLITE_OK",
+                "if (*other == F_UNLCK) {",
+                "{",
+            ),
+            (
+                "emptied_without_the_lock",
+                "nobody else can begin to use what is emptied",
+                "LockBytes(fd_, F_WRLCK, kUse, 1)",
+                "LockBytes(fd_, F_RDLCK, kUse, 1)",
+            ),
+            (
+                "past_who_empties_it",
+                "kernel.failed || other != F_WRLCK || joined.code == " +
+                "SQLITE_BUSY",
+                "if (*other == F_WRLCK) return {.code = SQLITE_BUSY, " +
+                ".status = {}};",
+                "if (*other == F_WRLCK) return {.code = " +
+                "SQLITE_READONLY_CANTINIT, .status = {}};",
+            ),
+        ],
+    ),
+    (
+        "sqlite_wal_lock",
+        "SqliteWalLocksTest.LockTakesWhatIsAskedOrNothing",
+        [
+            "code == SQLITE_OK && !unlock && !shared",
+            "code == SQLITE_BUSY && shared",
+        ],
+        [
+            (
+                "one_too_few",
+                "!taken || Has(own, first, count, unlock, shared)",
+                "LockBytes(fd_, type, kLocks + first, count)",
+                "LockBytes(fd_, type, kLocks + first, 1)",
+            ),
+            (
+                "shares_what_is_to_be_its_own",
+                "!taken || Has(own, first, count, unlock, shared)",
+                "? F_RDLCK : F_WRLCK",
+                "? F_RDLCK : F_RDLCK",
+            ),
+            (
+                "forgets_what_it_has",
+                "SqliteWalLocksProof::Held(locks) == AllOf(own)",
+                "held_ & ~mask : held_ | mask",
+                "held_ & ~mask : mask",
+            ),
+        ],
+    ),
+    (
+        "sqlite_wal_any_reader",
+        "SqliteWalLocksTest.AnyReaderSeesTheOthersAlone",
+        [
+            "any.ok() && *any",
+            "any.ok() && !*any && AllOf(other) != 0",
+        ],
+        [(
+            "the_first_one_missed",
+            "*any == ((AllOf(other) & kReaders) != 0)",
+            "kFirstReader = kLocks + 3",
+            "kFirstReader = kLocks + 4",
+        )],
+    ),
+]
+
+cc_test(
+    name = "sqlite_wal_locks_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["sqlite_wal_locks_test.cc"],
+    deps = _SQLITE_WAL_LOCKS_DEPS +
+           [":%s_named" % row[0] for row in _SQLITE_WAL_LOCKS_PROOFS] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+[proof(
+    name = name,
+    errnos = True,
+    plants = [
+        planted(
+            name = plant,
+            src = "//ringwork:sqlite_wal_locks.cc",
+            check = check,
+            library = "//ringwork:sqlite_wal_locks",
+            new = new,
+            old = old,
+        )
+        for plant, check, old, new in plants
+    ],
+    replaced = [
+        "_ZN2co12LockInTheWayERKN7bedrock14FileDescriptorEsll",
+        "_ZN2co9LockBytesERKN7bedrock14FileDescriptorEsll",
+    ],
+    sometimes = sometimes,
+    source = "sqlite_wal_locks_test.cc",
+    stubs = [":sqlite_wal_byte_locks_stub"],
+    test = test,
+    deps = _SQLITE_WAL_LOCKS_DEPS,
+) for name, test, sometimes, plants in _SQLITE_WAL_LOCKS_PROOFS]
+
+_TRANSFER_DEPS = [
+    "//ringwork:co",
+    "//ringwork:io",
+    "//ringwork:whole_transfers",
+    "@absl//absl/base:nullability",
+    "@absl//absl/status",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
+    "@bedrock//bedrock:syscalls",
+    "@googletest//:gtest",
+    "@liburing",
+]
+
+_TRANSFER_PROOFS = [
+    (
+        "pread_all",
+        "WholeTransfersTest.PreadAllReadsToTheEnd",
+        [
+            "result->ok() && kernel.calls() == 3 && kernel.done() == 1",
+            "!result->ok() && kernel.done() == 2",
+        ],
+        [
+            planted(
+                name = "writes",
+                src = "//ringwork:whole_transfers.cc",
+                check = "entry->sqe.opcode == opcode_",
+                library = "//ringwork:whole_transfers",
+                new = "co_await syscalls::pwrite(\n        fd, " +
+                      "rest.data(), rest.size(), offset + " +
+                      "static_cast<off_t>(done));\n    if (!got.ok()) {",
+                old = "co_await syscalls::pread(\n        fd, " +
+                      "rest.data(), rest.size(), offset + " +
+                      "static_cast<off_t>(done));\n    if (!got.ok()) {",
+            ),
+            planted(
+                name = "same_place",
+                src = "//ringwork:whole_transfers.cc",
+                check = "entry->sqe.addr == data_ + done_",
+                library = "//ringwork:whole_transfers",
+                new = "std::span<std::byte> rest = " +
+                      "data.first(data.size() - done);",
+                old = "std::span<std::byte> rest = data.subspan(done);",
+            ),
+            planted(
+                name = "same_offset",
+                src = "//ringwork:whole_transfers.cc",
+                check = "entry->sqe.off == " +
+                        "static_cast<uint64_t>(offset_) + done_",
+                library = "//ringwork:whole_transfers",
+                new = "fd, rest.data(), rest.size(), offset);\n    if " +
+                      "(!got.ok()) {",
+                old = "fd, rest.data(), rest.size(), offset + " +
+                      "static_cast<off_t>(done));\n    if (!got.ok()) {",
+            ),
+            planted(
+                name = "ends_at_a_signal",
+                src = "//ringwork:whole_transfers.cc",
+                check = "result.has_value() == kernel.over()",
+                library = "//ringwork:whole_transfers",
+                new = "",
+                old = "if (bedrock::StatusToErrno(got.status()) == " +
+                      "EINTR) continue;",
+            ),
+        ],
+    ),
+    (
+        "pwrite_all",
+        "WholeTransfersTest.PwriteAllWritesAllOrFails",
+        [
+            "result->ok() && kernel.calls() == 4",
+            "!result->ok() && kernel.error() == 0",
+        ],
+        [
+            planted(
+                name = "short_write",
+                src = "//ringwork:whole_transfers.cc",
+                check = "result.has_value() == kernel.over()",
+                library = "//ringwork:whole_transfers",
+                new = "done += *put; break;",
+                old = "done += *put;",
+            ),
+            planted(
+                name = "full_unseen",
+                src = "//ringwork:whole_transfers.cc",
+                check = "result->ok() == (kernel.done() == kBytes)",
+                library = "//ringwork:whole_transfers",
+                new = "break;",
+                old = "co_return bedrock::ErrnoToStatus(ENOSPC, \"pwrite\");",
+            ),
+        ],
+    ),
+]
+
+cc_test(
+    name = "whole_transfers_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["whole_transfers_test.cc"],
+    deps = _TRANSFER_DEPS +
+           [":%s_named" % row[0] for row in _TRANSFER_PROOFS] + [
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+[proof(
+    name = name,
+    errnos = True,
+    plants = plants,
+    sometimes = sometimes,
+    source = "whole_transfers_test.cc",
+    strategy = "split-dfs",
+    test = test,
+    deps = _TRANSFER_DEPS,
+) for name, test, sometimes, plants in _TRANSFER_PROOFS]
+
+_DURABLE_SYNC_DEPS = [
+    "//ringwork:co",
+    "//ringwork:durable_sync",
+    "//ringwork:io",
+    "@absl//absl/base:nullability",
+    "@absl//absl/status",
+    "@bedrock//bedrock:status",
+    "@bedrock//bedrock:syscalls",
+    "@googletest//:gtest",
+    "@liburing",
+]
+
+cc_test(
+    name = "durable_sync_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["durable_sync_test.cc"],
+    deps = _DURABLE_SYNC_DEPS + [
+        ":durable_sync_proof_named",
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+proof(
+    name = "durable_sync_proof",
+    errnos = True,
+    plants = [
+        planted(
+            name = name,
+            src = "//ringwork:durable_sync.cc",
+            check = check,
+            library = "//ringwork:durable_sync",
+            new = new,
+            old = old,
+        )
+        for name, check, old, new in [
+            (
+                "failure_forgotten",
+                "kernel.IsKnownTo(sync)",
+                "error_ = bedrock::StatusToErrno(synced);",
+                "",
+            ),
+            (
+                "another_errno",
+                "!failed || bedrock::StatusToErrno(*result) == earlier",
+                "bedrock::ErrnoToStatus(error_, ",
+                "bedrock::ErrnoToStatus(5, ",
+            ),
+            (
+                "with_the_other_flag",
+                "!entry.has_value() || entry->sqe.fsync_flags == flags_",
+                "data_only ? co_await",
+                "!data_only ? co_await",
+            ),
+            (
+                "name_forgotten",
+                "!ok || kernel.AllSynced()",
+                "synced.ok() && directory_too_",
+                "!synced.ok() && directory_too_",
+            ),
+            (
+                "file_of_a_new_name_forgotten",
+                "!ok || kernel.AllSynced()",
+                "bool data_only) {",
+                "bool data_only) { if (directory_too_) { directory_too_ " +
+                "= false; co_return absl::OkStatus(); }",
+            ),
+        ]
+    ],
+    sometimes = [
+        "ok",
+        "!ok && !failed",
+    ],
+    source = "durable_sync_test.cc",
+    strategy = "split-dfs",
+    test = "DurableSyncTest.OkMeansThatEachWriteBeforeItIsOnTheDisk",
+    deps = _DURABLE_SYNC_DEPS,
+)
+
+_MUTEX_DEPS = [
+    "//ringwork:co",
+    "//ringwork:inbox",
+    "//ringwork:io",
+    "//ringwork:mutex",
+    "@absl//absl/status:statusor",
+    "@googletest//:gtest",
+]
+
+cc_library(
+    name = "one_thread_mutex_stub",
+    srcs = ["proof_only/one_thread_mutex_stub.cc"],
+    deps = ["@bedrock//bedrock/proof:proved_test"],
+)
+
+cc_library(
+    name = "no_state_stub",
+    srcs = ["proof_only/no_state_stub.cc"],
+    deps = ["@absl//absl/base:nullability"],
+)
+
+cc_test(
+    name = "mutex_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["mutex_test.cc"],
+    deps = _MUTEX_DEPS + [
+        ":mutex_proof_named",
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+proof(
+    name = "mutex_proof",
+    errnos = True,
+    plants = [
+        planted(
+            name = name,
+            src = "//ringwork:mutex.cc",
+            check = check,
+            library = "//ringwork:mutex",
+            new = new,
+            old = old,
+        )
+        for name, check, old, new in [
+            (
+                "lost_with_the_cancelled",
+                "Has(second) || cancel_third || Has(third)",
+                "if (!gave_up) Unlock();",
+                "static_cast<void>(gave_up);",
+            ),
+            (
+                "two_have_it",
+                "Has(first) && !Has(second) && !Has(third)",
+                "if (!held_) {",
+                "if (!held_ || waiting_.empty()) {",
+            ),
+            (
+                "the_last_one_first",
+                "Has(second) == !(before && cancel_second)",
+                "waiting_.front()->Set();\n    waiting_.pop_front();",
+                "waiting_.back()->Set();\n    waiting_.pop_back();",
+            ),
+        ]
+    ],
+    replaced = [
+        "_ZN4absl12lts_202608175Mutex4lockEv",
+        "_ZN4absl12lts_202608175Mutex6unlockEv",
+        "_ZN4absl12lts_202608175Mutex4DtorEv",
+        "_ZN4absl12lts_2026081722internal_any_invocable19LocalManager" +
+        "TrivialENS1_14FunctionToCallEPNS1_15TypeErasedStateES4_",
+    ],
+    sometimes = [
+        "Has(second) && cancel_second",
+        "Has(third)",
+    ],
+    source = "mutex_test.cc",
+    strategy = "split-dfs",
+    stubs = [
+        ":no_state_stub",
+        ":one_thread_mutex_stub",
+    ],
+    test = "MutexTest.OneAtATimeHasItInTheOrderInWhichTheyAsked",
+    deps = _MUTEX_DEPS,
+)
+
 style_findings_here()

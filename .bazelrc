@@ -167,6 +167,8 @@ build:rtsan --copt=-fsanitize=realtime
 build:rtsan --copt=-g
 build:rtsan --linkopt=-fsanitize=realtime
 build:rtsan --custom_malloc=//ringwork:rtsan_setup
+# SQLite's own mutexes, which rtsan_setup.cc allows.
+build:rtsan --per_file_copt=external/sqlite3.*/sqlite3\\.c$@-Dpthread_mutex_lock=RingworkSqliteMutexLock,-Dpthread_mutex_unlock=RingworkSqliteMutexUnlock
 # Here, though BuildBuddy builds them: its executors are short of large pages,
 # so the kernel moves pages about, and a thread that touches one meanwhile
 # waits. That is no fault of a coroutine, but the count of its waits has it: one

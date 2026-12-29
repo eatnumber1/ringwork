@@ -68,7 +68,9 @@ thread makes it once bedrock's `ComputeQueue` has room for it.
 one after another.
 
 `ringwork/stack.h` has `Stack`, for a C library whose callbacks are to wait
-([stack.md](ringwork/stack.md)).
+([stack.md](ringwork/stack.md)). `ringwork/sqlite.h` has SQLite on it: while
+a query waits for the disk or a lock, the thread goes on
+([sqlite.md](ringwork/sqlite.md)).
 
 `ringwork/io.h` has `Io`, which carries the operations out. Tests use `FakeIo`
 (`ringwork/testonly`), which finishes them in the order and with the results

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # For tests of code that is written with ringwork.
 load("@bedrock//tools:style_checks.bzl", "style_findings_here")
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 package(default_testonly = 1)
 
@@ -36,6 +36,52 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_library(
+    name = "sqlite_rows",
+    srcs = ["sqlite_rows.cc"],
+    hdrs = ["sqlite_rows.h"],
+    visibility = ["//ringwork:__pkg__"],
+    deps = [
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:sqlite",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_binary(
+    name = "sqlite_neighbour",
+    srcs = ["sqlite_neighbour.cc"],
+    visibility = ["//ringwork:__pkg__"],
+    deps = [
+        "@absl//absl/base:nullability",
+        "@absl//absl/log:check",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@absl//absl/strings:str_format",
+        "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:subprocess",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+# What the linker's --wrap=X of FAILING_CALLS (failing_calls.bzl) needs.
+cc_library(
+    name = "failing_calls",
+    testonly = True,
+    srcs = ["failing_calls.cc"],
+    hdrs = ["failing_calls.h"],
+    visibility = ["//ringwork:__pkg__"],
+    deps = [
+        "@absl//absl/base:nullability",
+        "@bedrock//bedrock/testonly:wrapper_calls",
+    ],
+    alwayslink = True,
 )
 
 style_findings_here()
