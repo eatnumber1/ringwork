@@ -13,6 +13,9 @@ exports_files(
         "held_operations.cc",
         "io.cc",
         "pool_lists.cc",
+        "stack.cc",
+        "stack.h",
+        "stack_switch.cc",
         "turns.cc",
     ],
     visibility = ["//ringwork/proof:__pkg__"],
@@ -118,6 +121,92 @@ cc_library(
         "@absl//absl/status",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:status",
+    ],
+)
+
+cc_library(
+    name = "stack",
+    srcs = ["stack.cc"],
+    hdrs = ["stack.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":stack_switch",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+    ],
+)
+
+cc_library(
+    name = "stack_check",
+    srcs = ["stack_check.cc"],
+    hdrs = ["stack_check.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":stack",
+        ":stack_switch",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@bedrock//bedrock:status",
+    ],
+)
+
+# Apart, because it replaces longjmp(3) for the whole program.
+wrapped_cc_test(
+    name = "stack_check_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["stack_check_test.cc"],
+    linkopts = ["-Wl,--wrap=longjmp"],
+    wrappers = "suite",
+    deps = [
+        ":stack_check",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@bedrock//bedrock/testonly:wrapper_calls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "stack_switch",
+    srcs = ["stack_switch.cc"],
+    hdrs = ["stack_switch.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+cc_test(
+    name = "stack_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["stack_test.cc"],
+    deps = [
+        ":co",
+        ":stack",
+        ":stack_check",
+        "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
