@@ -3,6 +3,7 @@
 // coroutine may make though RealtimeSanitizer lists them.
 #if __has_feature(realtime_sanitizer)
 
+#include <pthread.h>
 #include <sys/syscall.h>
 
 #include <cstddef>
@@ -56,6 +57,20 @@ extern "C" const char *absl_nonnull __rtsan_default_options() {
   Syscall(SYS_dup2, made, kFile, 0);
   Syscall(SYS_close, made, 0, 0);
   return "suppressions=/proc/self/fd/1000";
+}
+
+// What SQLite calls as pthread_mutex_lock and _unlock (.bazelrc). Its connections in
+// coroutines have no mutex of their own, and it holds those of its allocator,
+// its cache's and its lists for some instructions only.
+extern "C" int RingworkSqliteMutexLock(pthread_mutex_t *absl_nonnull mutex);
+extern "C" int RingworkSqliteMutexLock(pthread_mutex_t *absl_nonnull mutex) {
+  return BlockOnPurpose("SQLite's mutexes are held for a moment",
+                        [&] { return pthread_mutex_lock(mutex); });
+}
+extern "C" int RingworkSqliteMutexUnlock(pthread_mutex_t *absl_nonnull mutex);
+extern "C" int RingworkSqliteMutexUnlock(pthread_mutex_t *absl_nonnull mutex) {
+  return BlockOnPurpose("it wakes those that wait for the mutex",
+                        [&] { return pthread_mutex_unlock(mutex); });
 }
 
 // The guard of a function's static, at its first use. It waits only for a

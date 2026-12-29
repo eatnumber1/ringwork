@@ -1,0 +1,63 @@
+# SQLite for coroutines
+
+`co::SqliteConnection` (`ringwork/sqlite.h`) is a connection of
+[bedrock's SQLite library](https://github.com/eatnumber1/bedrock/blob/main/bedrock/sqlite.h)
+whose waits do not hold up the thread:
+
+```cpp
+CO_ASSIGN_OR_RETURN(std::unique_ptr<SqliteConnection> database,
+                    co_await SqliteConnection::Open({.path = path}));
+CO_RETURN_IF_ERROR(co_await database->Run([&](Connection &db) {
+  return db.Transaction([&] { return db.Exec("INSERT INTO t VALUES (1)"); });
+}));
+```
+
+SQLite runs unchanged, on [a stack of its own](stack.md). It reaches files and
+locks through [a VFS](https://sqlite.org/vfs.html), and ours
+(`ringwork/sqlite_vfs.h`) asks the ring for each read, write and sync, and
+awaits the locks of other connections. Nothing runs twice, and a `COMMIT` ends
+when SQLite says that it has. The program calls `co::CheckStackSwitch()` as it
+starts ([why](stack.md)).
+
+Any SQL and any journal mode works, and other programs may use the database at
+the same time. As bedrock's library does, `Open` puts a file in WAL mode; for
+another one, run `PRAGMA journal_mode=` afterwards.
+
+## What still blocks the thread
+
+- What `body` calls besides SQLite.
+- A database that is named as `file:PATH?vfs=unix`, as that asks for SQLite's
+  own VFS.
+- [`PRAGMA threads`](https://sqlite.org/pragma.html#pragma_threads): the thread
+  waits for SQLite's helpers.
+- A [backup](https://sqlite.org/backup.html) from or to a connection that is not
+  a `SqliteConnection`: its files are read and written as that one does it.
+- [`PRAGMA temp_store_directory`](https://sqlite.org/pragma.html#pragma_temp_store_directory),
+  as SQLite calls the VFS then with a mutex that all connections share.
+- A destructor without a `Close` before it.
+
+## What is different
+
+- A file is not mapped into memory: `PRAGMA mmap_size` stays 0. A page fault
+  would block the thread.
+- `cache=shared` gives each connection a cache of its own. To share a database
+  in memory between connections, name it `file:/NAME?vfs=memdb`.
+- A failed sync is final for that open file: each later one fails too, so no
+  later `COMMIT` says that it is durable. Linux tells of a lost write
+  [only once](https://wiki.postgresql.org/wiki/Fsync_Errors), and SQLite's own
+  VFS would then say OK. Close the connection and open the database again.
+- [`SQLITE_FCNTL_EXTERNAL_READER`](https://sqlite.org/c3ref/c_fcntl_begin_atomic_write.html)
+  tells of readers in the same program too.
+- If a lock in the log's index fails for a reason that waiting does not help,
+  such as `EIO`, the answer is `SQLITE_IOERR_SHMLOCK`. SQLite's own VFS says
+  `SQLITE_BUSY` whatever the reason.
+
+## What a program sees to
+
+- It does not open one database with both this and SQLite's VFS "unix". That one
+  has the locks of the process, and
+  [they go](https://sqlite.org/howtocorrupt.html) once anything in the process
+  closes the file.
+- Each connection has 8 MiB of addresses for its stack, of which it uses what a
+  query needs. `mlockall(MCL_FUTURE)` makes all of it real memory, unless it is
+  given `MCL_ONFAULT` too.

@@ -5,18 +5,24 @@ load("@bedrock//tools:style_checks.bzl", "style_findings_here")
 load("@bedrock//tools/blocking:blocking_calls.bzl", "blocking_calls_test")
 load("@bedrock//tools/bounded:bounded_work.bzl", "bounded_work_test")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//ringwork/testonly:failing_calls.bzl", "FAILING_CALLS")
 
 # The proofs copy them with a mistake planted.
 exports_files(
     [
         "co.h",
+        "durable_sync.cc",
+        "mutex.cc",
         "held_operations.cc",
         "io.cc",
         "pool_lists.cc",
+        "sqlite_lock.cc",
+        "sqlite_wal_locks.cc",
         "stack.cc",
         "stack.h",
         "stack_switch.cc",
         "turns.cc",
+        "whole_transfers.cc",
     ],
     visibility = ["//ringwork/proof:__pkg__"],
 )
@@ -759,6 +765,307 @@ cc_test(
     deps = [
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "mutex",
+    srcs = ["mutex.cc"],
+    hdrs = ["mutex.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":event",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@absl//absl/synchronization",
+        "@bedrock//bedrock:blocking",
+    ],
+)
+
+cc_library(
+    name = "whole_transfers",
+    srcs = ["whole_transfers.cc"],
+    hdrs = ["whole_transfers.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":syscalls",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+cc_library(
+    name = "sqlite_waits",
+    srcs = ["sqlite_waits.cc"],
+    hdrs = ["sqlite_waits.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":co",
+        ":inbox",
+        ":io",
+        ":stack",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite_byte_locks",
+    srcs = ["sqlite_byte_locks.cc"],
+    hdrs = ["sqlite_byte_locks.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+cc_library(
+    name = "sqlite_lock",
+    srcs = ["sqlite_lock.cc"],
+    hdrs = ["sqlite_lock.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":sqlite_byte_locks",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite_open",
+    srcs = ["sqlite_open.cc"],
+    hdrs = ["sqlite_open.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "durable_sync",
+    srcs = ["durable_sync.cc"],
+    hdrs = ["durable_sync.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":co",
+        ":sqlite_open",
+        ":syscalls",
+        "@absl//absl/status",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+    ],
+)
+
+cc_library(
+    name = "sqlite_wal_locks",
+    srcs = ["sqlite_wal_locks.cc"],
+    hdrs = ["sqlite_wal_locks.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":sqlite_byte_locks",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite_wal_index",
+    srcs = ["sqlite_wal_index.cc"],
+    hdrs = ["sqlite_wal_index.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":sqlite_open",
+        ":sqlite_waits",
+        ":sqlite_wal_locks",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite_file",
+    srcs = ["sqlite_file.cc"],
+    hdrs = ["sqlite_file.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":co",
+        ":durable_sync",
+        ":sqlite_byte_locks",
+        ":sqlite_lock",
+        ":sqlite_open",
+        ":sqlite_waits",
+        ":sqlite_wal_index",
+        ":whole_transfers",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite_vfs",
+    srcs = ["sqlite_vfs.cc"],
+    hdrs = ["sqlite_vfs.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [
+        ":co",
+        ":io",
+        ":sqlite_file",
+        ":sqlite_open",
+        ":sqlite_waits",
+        "@absl//absl/base:nullability",
+        "@absl//absl/status",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@absl//absl/time",
+        "@bedrock//bedrock:span_of",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@liburing",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
+    name = "sqlite",
+    srcs = ["sqlite.cc"],
+    hdrs = ["sqlite.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":co",
+        ":mutex",
+        ":sqlite_open",
+        ":sqlite_vfs",
+        ":sqlite_waits",
+        ":stack",
+        ":status_macros",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:sqlite",
+        "@bedrock//bedrock:status",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_test(
+    name = "sqlite_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["sqlite_test.cc"],
+    # BuildBuddy's executors have no io_uring: ENOSYS.
+    data = ["//ringwork/testonly:sqlite_neighbour"],
+    local_defines = [
+        'NEIGHBOUR=\\"$(rootpath //ringwork/testonly:sqlite_neighbour)\\"',
+    ],
+    tags = ["no-remote-exec"],
+    deps = [
+        ":co",
+        ":inbox",
+        ":io",
+        ":pool",
+        ":ring",
+        ":sqlite",
+        ":status_macros",
+        "//ringwork/testonly:sqlite_rows",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/log:check",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@absl//absl/strings:str_format",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:blocking_pool",
+        "@bedrock//bedrock:sqlite",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:subprocess",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@bedrock//bedrock/testonly:syscalls_extra",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+wrapped_cc_test(
+    name = "sqlite_failures_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["sqlite_failures_test.cc"],
+    linkopts = FAILING_CALLS,
+    wrappers = "suite",
+    deps = [
+        ":co",
+        ":inbox",
+        ":io",
+        ":sqlite",
+        ":status_macros",
+        "//ringwork/testonly:failing_calls",
+        "//ringwork/testonly:sqlite_rows",
+        "@absl//absl/log:check",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:status_matchers",
+        "@absl//absl/status:statusor",
+        "@absl//absl/strings",
+        "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:sqlite",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@sqlite//:sqlite3",
     ],
 )
 
