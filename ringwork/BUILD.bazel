@@ -289,6 +289,12 @@ cc_library(
 ]]
 
 cc_library(
+    name = "registered_buffer",
+    hdrs = ["registered_buffer.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
     name = "syscalls",
     srcs = ["syscalls.cc"],
     hdrs = ["syscalls.h"],
@@ -296,6 +302,7 @@ cc_library(
     deps = [
         ":co",
         ":io",
+        ":registered_buffer",
         ":status_macros",
         "@absl//absl/base:nullability",
         "@absl//absl/status",
@@ -376,6 +383,7 @@ cc_test(
         ":co",
         ":inbox",
         ":io",
+        ":registered_buffer",
         ":ring",
         ":syscalls",
         "//ringwork/testonly:fake_io",

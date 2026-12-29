@@ -28,6 +28,7 @@
 #include "ringwork/co.h"
 #include "ringwork/inbox.h"
 #include "ringwork/io.h"
+#include "ringwork/registered_buffer.h"
 #include "ringwork/ring.h"
 #include "ringwork/syscalls.h"
 #include "ringwork/testonly/fake_io.h"

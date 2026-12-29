@@ -29,6 +29,7 @@
 #include "bedrock/syscalls.h"
 #include "ringwork/co.h"
 #include "ringwork/io.h"
+#include "ringwork/registered_buffer.h"
 #include "ringwork/status_macros.h"
 
 // A coroutine keeps a copy of each name it is given, because the kernel wants
