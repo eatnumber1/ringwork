@@ -97,6 +97,13 @@ absl::Status Ring::RegisterFile(const bedrock::FileDescriptor &fd) {
   return absl::OkStatus();
 }
 
+absl::Status Ring::MakeBufferTable(unsigned places) {
+  if (int error = io_uring_register_buffers_sparse(&ring_, places); error < 0) {
+    return bedrock::ErrnoToStatus(-error, "io_uring_register_buffers_sparse");
+  }
+  return absl::OkStatus();
+}
+
 Ring::~Ring() { io_uring_queue_exit(&ring_); }
 
 std::optional<RingEntry> Ring::EntryFor(const Operation &operation) const {
