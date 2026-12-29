@@ -50,7 +50,8 @@ Co<absl::StatusOr<struct statx>> statx(bedrock::DirFd dirfd,
                                        std::string_view path, int flags,
                                        unsigned int mask);
 // The same, but it tries first on this thread, without a wait: 1 us where the
-// ring takes 23, because the ring gives each statx to another thread. It goes
+// ring takes 23, because the ring gives each statx to another thread. A name
+// that the kernel remembers as missing is ENOENT without the ring too. It goes
 // on the ring when the name or the inode is not in memory, and often for a
 // symlink that it follows: XFS reads each with a wait, and any file system may
 // have to update its access time.

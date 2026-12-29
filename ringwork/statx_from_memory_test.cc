@@ -2,6 +2,7 @@
 // Which calls of statx_from_memory need the Io, and that each gives what statx
 // does.
 #include <fcntl.h>
+#include <linux/openat2.h>
 #include <linux/stat.h>
 #include <sys/stat.h>
 
@@ -32,6 +33,7 @@ using ::absl_testing::IsOkAndHolds;
 using ::bedrock::DirFd;
 using ::bedrock::FileDescriptor;
 using ::testing::Eq;
+using ::testing::Not;
 
 constexpr std::string_view kText = "hello";
 
@@ -82,6 +84,18 @@ TEST_F(StatxFromMemoryTest, NeedsNoIoForWhatIsInMemory) {
   EXPECT_THAT(SizeOf(dir_, "symlink", AT_SYMLINK_NOFOLLOW),
               IsOkAndHolds(Eq(kTarget.size())));
   EXPECT_THAT(io_calls_, Eq(0u));
+}
+
+// No proof tried: it is about what the kernel remembers.
+TEST_F(StatxFromMemoryTest, NeedsNoIoForANameThatTheKernelKnowsIsMissing) {
+  constexpr std::string_view kName = "none";
+  EXPECT_THAT(SizeOf(dir_, kName, 0), Not(IsOk()));
+  // ext4 has the kernel remember that, and tmpfs does not.
+  int known = bedrock::StatusToErrno(
+      bedrock::syscalls::openat2(dir_, kName, O_PATH, RESOLVE_CACHED).status());
+  EXPECT_THAT(bedrock::StatusToErrno(SizeOf(dir_, kName, 0).status()),
+              Eq(ENOENT));
+  EXPECT_THAT(io_calls_, Eq(known == ENOENT ? 0u : 1u));
 }
 
 // With the Io or without: it depends on the file system and on the access time.

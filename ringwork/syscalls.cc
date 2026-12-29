@@ -198,7 +198,12 @@ Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,
     absl::StatusOr<struct statx> found = bedrock::BlockOnPurpose(
         "RESOLVE_CACHED does not wait, and the inode is in memory",
         [&] { return StatInMemory(dirfd, name, flags, mask); });
-    if (found.ok()) co_return found;
+    // Without a wait there is an ENOENT only for a name that the kernel
+    // remembers as missing, and an EAGAIN for one that it does not know
+    // (fs/namei.c:lookup_fast and step_into, Linux v6.18).
+    if (found.ok() || bedrock::StatusToErrno(found.status()) == ENOENT) {
+      co_return found;
+    }
   }
   co_return co_await statx(dirfd, name, flags, mask);
 }
