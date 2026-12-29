@@ -21,7 +21,6 @@
 #include <sys/types.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
 
 #include "absl/base/nullability.h"
@@ -29,6 +28,7 @@
 #include "absl/status/statusor.h"
 #include "bedrock/fd.h"
 #include "ringwork/co.h"
+#include "ringwork/registered_buffer.h"
 
 namespace co::syscalls {
 
@@ -41,21 +41,6 @@ Co<absl::StatusOr<size_t>> pwrite(const bedrock::FileDescriptor &fd,
                                   const void *absl_nonnull buf, size_t count,
                                   off_t offset);
 
-// Memory that the kernel has put into the table of a Ring (Ring::
-// MakeBufferTable), such as the pages of another program. Nobody can read or
-// write it but operations of that ring.
-struct RegisteredBuffer {
-  // All but the first `count` bytes.
-  RegisteredBuffer After(size_t count) const {
-    return {.place = place, .offset = offset + count, .size = size - count};
-  }
-
-  // In the table.
-  uint16_t place = 0;
-  // Where in the memory this begins.
-  size_t offset = 0;
-  size_t size = 0;
-};
 // Only on a ring: EOPNOTSUPP elsewhere, and EFAULT for a place that is empty.
 Co<absl::StatusOr<size_t>> pread(const bedrock::FileDescriptor &fd,
                                  RegisteredBuffer buf, off_t offset);
