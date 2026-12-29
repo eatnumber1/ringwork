@@ -14,6 +14,7 @@ merge_queue:
   queue_controls_comment: false
 
 merge_protections_settings:
+  post_comment: false
   # A pull request that meets these enters the queue once queue_conditions hold.
   # This works only while Merge Protections is on in Mergify's dashboard. Never
   # leave the label out: that would submit each pull request whose check
