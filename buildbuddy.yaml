@@ -58,6 +58,9 @@ actions:
       - run: bazel run @bedrock//commits:commit_subjects -- origin/main..HEAD || echo "FAILED commit_subjects" | tee -a /tmp/failed
       - run: bazel run @bedrock//weakens:weakens_tool -- --base=origin/main --last=HEAD --config=weakens.conf || echo "FAILED weakens_tool" | tee -a /tmp/failed
       - run: git merge-base --is-ancestor HEAD origin/main || bazel run @bedrock//grows:grows_tool -- --first="$(git rev-list --reverse origin/main..HEAD | head -1)" --last="$(git rev-parse HEAD)" || echo "FAILED grows_tool" | tee -a /tmp/failed
+      # Whether each new unit test catches a mistake of its own. It plants them in
+      # this checkout, so nothing else runs meanwhile.
+      - run: bazel run @bedrock//tools/own_mistakes -- --base=origin/main || { git checkout -q .; echo "FAILED own_mistakes" | tee -a /tmp/failed; }
       # How much of the library the tests run, which must not fall below
       # ringwork/coverage_floor.txt.
       - run: bazel coverage --keep_going //ringwork/... || echo "FAILED coverage" | tee -a /tmp/failed
