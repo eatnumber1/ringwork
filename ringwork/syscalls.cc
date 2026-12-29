@@ -56,6 +56,16 @@ unsigned Count(size_t count) {
   return static_cast<unsigned>(std::min(count, kMost));
 }
 
+// What stands for the address in a registered buffer that is not memory of this
+// process: how far it is from the buffer's start (io_uring/rsrc.c:
+// io_import_fixed, Linux v7.3).
+void SetPlaceIn(const RegisteredBuffer &buf, RingEntry &entry) {
+  entry.sqe.addr = buf.offset;
+}
+
+// Only a ring has registered buffers.
+int NoTable() { return -EOPNOTSUPP; }
+
 // Fails when a name on the way is not in memory, or on another mount.
 absl::StatusOr<struct statx> StatInMemory(DirFd dirfd, std::string_view path,
                                           int flags, unsigned int mask) {
@@ -117,6 +127,34 @@ Co<absl::StatusOr<size_t>> pwrite(const FileDescriptor &fd,
       [&] {
         return Answer(bedrock::syscalls::pwrite(fd, buf, Count(count), offset));
       });
+}
+
+Co<absl::StatusOr<size_t>> pread(const FileDescriptor &fd, RegisteredBuffer buf,
+                                 off_t offset) {
+  if (offset < 0) co_return bedrock::ErrnoToStatus(EINVAL, "pread");
+  co_return co_await OnRing(
+      "pread to a registered buffer",
+      [&](RingEntry &entry) {
+        io_uring_prep_read_fixed(&entry.sqe, -1, nullptr, Count(buf.size),
+                                 static_cast<uint64_t>(offset), buf.place);
+        SetPlaceIn(buf, entry);
+        entry.SetFd(fd);
+      },
+      NoTable);
+}
+
+Co<absl::StatusOr<size_t>> pwrite(const FileDescriptor &fd,
+                                  RegisteredBuffer buf, off_t offset) {
+  if (offset < 0) co_return bedrock::ErrnoToStatus(EINVAL, "pwrite");
+  co_return co_await OnRing(
+      "pwrite of a registered buffer",
+      [&](RingEntry &entry) {
+        io_uring_prep_write_fixed(&entry.sqe, -1, nullptr, Count(buf.size),
+                                  static_cast<uint64_t>(offset), buf.place);
+        SetPlaceIn(buf, entry);
+        entry.SetFd(fd);
+      },
+      NoTable);
 }
 
 Co<absl::Status> fsync(const FileDescriptor &fd) {

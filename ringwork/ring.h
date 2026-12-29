@@ -52,6 +52,13 @@ class Ring final : public LoopIo {
   // is in flight on the ring has ended, also after a kill.
   absl::Status RegisterFile(const bedrock::FileDescriptor &fd);
 
+  // Makes `places` empty places, for the memory that a driver's commands
+  // register (syscalls::RegisteredBuffer). Once for a ring, and at most
+  // kMostBuffers.
+  absl::Status MakeBufferTable(unsigned places);
+  // io_uring/rsrc.c, IORING_MAX_REG_BUFFERS, Linux v7.3.
+  static constexpr unsigned kMostBuffers = 1U << 14;
+
   std::optional<int> Submit(Operation &operation) override;
   void Cancel(Operation &operation) override;
   // That of `blocking`, so `on_wake` has it finish what is answered.

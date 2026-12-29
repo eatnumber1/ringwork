@@ -366,22 +366,30 @@ cc_test(
     name = "syscalls_test",
     size = "small",
     timeout = "short",
-    srcs = ["syscalls_test.cc"],
+    srcs = [
+        "registered_buffer_test.cc",
+        "syscalls_test.cc",
+    ],
     # BuildBuddy's executors have no io_uring: ENOSYS.
     tags = ["no-remote-exec"],
     deps = [
         ":co",
+        ":inbox",
         ":io",
         ":ring",
         ":syscalls",
         "//ringwork/testonly:fake_io",
+        "@absl//absl/base:nullability",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
+        "@bedrock//bedrock:blocking",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock/testonly:assert_ok_and_assign",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "@liburing",
     ],
 )
 
