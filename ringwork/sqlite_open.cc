@@ -11,7 +11,6 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,17 +53,14 @@ absl::StatusOr<std::string> TemporaryDirectory(
   sqlite3_mutex_enter(mutex);
   std::string set(absl::NullSafeStringView(sqlite3_temp_directory));
   sqlite3_mutex_leave(mutex);
-  // No other thread sets the environment.
-  // NOLINTBEGIN(concurrency-mt-unsafe): as said
-  std::vector<std::string_view> places = {
+  std::vector<std::string> places = {
       set,
-      absl::NullSafeStringView(getenv("SQLITE_TMPDIR")),
-      absl::NullSafeStringView(getenv("TMPDIR")),
+      bedrock::syscalls::getenv("SQLITE_TMPDIR").value_or(""),
+      bedrock::syscalls::getenv("TMPDIR").value_or(""),
       "/var/tmp",
       "/usr/tmp",
       "/tmp",
       "."};
-  // NOLINTEND(concurrency-mt-unsafe)
   for (std::string_view named : places) {
     if (named.empty()) continue;
     std::string place = PathIn(working_directory, named);

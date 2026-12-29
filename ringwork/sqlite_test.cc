@@ -11,8 +11,6 @@
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <sqlite3.h>
-// <cstdlib> need not have setenv(3).
-#include <stdlib.h>  // NOLINT(modernize-deprecated-headers): as said
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -721,11 +719,11 @@ class TemporaryPathTest : public SqliteTest,
 
 // NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
 TEST_P(TemporaryPathTest, IsAsSqlitesOwn) {
-  // No other thread runs yet that reads the environment.
-  // NOLINTBEGIN(concurrency-mt-unsafe): as said
   // SQLite's own reads it when SQLite starts.
   ASSERT_THAT(sqlite3_shutdown(), Eq(SQLITE_OK));
-  ASSERT_THAT(setenv("SQLITE_TMPDIR", GetParam().c_str(), 1), Eq(0));
+  ASSERT_THAT(
+      bedrock::syscalls::setenv("SQLITE_TMPDIR", GetParam(), /*overwrite=*/true),
+      IsOk());
   auto directory = [](Connection &connection) {
     std::string path = TextOf(connection, SQLITE_FCNTL_TEMPFILENAME);
     return path.substr(0, path.rfind('/'));
@@ -746,8 +744,7 @@ TEST_P(TemporaryPathTest, IsAsSqlitesOwn) {
               IsOk());
   ASSERT_THAT(theirs.Close(), IsOk());
   ASSERT_THAT(sqlite3_shutdown(), Eq(SQLITE_OK));
-  ASSERT_THAT(unsetenv("SQLITE_TMPDIR"), Eq(0));
-  // NOLINTEND(concurrency-mt-unsafe)
+  ASSERT_THAT(bedrock::syscalls::unsetenv("SQLITE_TMPDIR"), IsOk());
   EXPECT_THAT(got, ElementsAreArray({wanted}));
 }
 
