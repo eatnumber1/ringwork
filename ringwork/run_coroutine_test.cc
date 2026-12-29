@@ -16,6 +16,7 @@
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "absl/synchronization/mutex.h"
 #include "absl/synchronization/notification.h"
 #include "bedrock/blocking.h"
 #include "bedrock/fd.h"
@@ -119,6 +120,20 @@ Co<Size> Allocates() {
   co_return 1;
 }
 
+// Each takes the spin lock that a build without NDEBUG has over all of them.
+void LockMutexesOften() {
+  constexpr size_t kTimes = 20'000;
+  for (size_t i = 0; i < kTimes; ++i) {
+    absl::Mutex mutex;
+    bedrock::BlockOnPurpose("nobody else has it",
+                            [&] { absl::MutexLock lock(mutex); });
+  }
+}
+Co<Size> LocksMutexes() {
+  LockMutexesOften();
+  co_return 1;
+}
+
 // A static whose first use takes a while.
 size_t SlowStatic(absl::Notification &begun) {
   static size_t made = [&] {
@@ -153,6 +168,10 @@ TEST(RunCoroutineTest, LetsACoroutineWaitForTheLockOfMalloc) {
   others.emplace_back(AllocateOften);
   others.emplace_back(AllocateOften);
   RunToEnd(Allocates());
+  // And for the lock that absl has over its mutexes.
+  others.emplace_back(LockMutexesOften);
+  others.emplace_back(LockMutexesOften);
+  RunToEnd(LocksMutexes());
 }
 
 TEST(RunCoroutineTest, LetsACoroutineWaitForAStaticThatAnotherThreadMakes) {
