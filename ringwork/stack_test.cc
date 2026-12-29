@@ -165,22 +165,26 @@ TEST(StackCheckTest, NoticesEachRegisterThatIsLost) {
 
 using StackDeathTest = StackTest;
 
-// Writes to the byte below a stack of kBytes, whose first frames are in its
+// Writes `below` bytes below a stack of kBytes, whose first frames are in its
 // topmost page.
-void WriteBelowTheStack() {
-  volatile std::byte here{};
+void WriteBelowTheStack(size_t below) {
   auto page = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
-  uintptr_t end = ((reinterpret_cast<uintptr_t>(&here) / page) + 1) * page;
+  // Not the address of a variable, which a sanitizer may put elsewhere.
+  auto here = reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+  uintptr_t end = ((here / page) + 1) * page;
   // NOLINTNEXTLINE(performance-no-int-to-ptr): no object is there
-  *reinterpret_cast<volatile std::byte *>(end - kBytes - 1) = here;
+  *reinterpret_cast<volatile std::byte *>(end - kBytes - below) = std::byte{};
 }
 
 TEST_F(StackDeathTest, ACallThatIsTooDeepEndsTheProgram) {
-  auto request_call = [] { WriteBelowTheStack(); };
-  Request<absl::Status> request(io_, stack_->Run(request_call));
-  // The braces are missing in gtest's macro.
-  // NOLINTNEXTLINE(readability-inconsistent-ifelse-braces)
-  EXPECT_DEATH(request.Start(), "");
+  for (size_t below : {size_t{1}, size_t{60} << 10}) {
+    SCOPED_TRACE(below);
+    auto request_call = [&] { WriteBelowTheStack(below); };
+    Request<absl::Status> request(io_, stack_->Run(request_call));
+    // The braces are missing in gtest's macro.
+    // NOLINTNEXTLINE(readability-inconsistent-ifelse-braces)
+    EXPECT_DEATH(request.Start(), "");
+  }
 }
 
 }  // namespace

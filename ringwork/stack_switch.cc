@@ -52,6 +52,10 @@ void SwitchStacks(StackPosition &from, StackPosition &to) {
   JumpTo(to.registers, 1);
 }
 
+// The memory below a stack that ends the program: whole pages, of any size that
+// Linux has here.
+constexpr size_t kGuard = size_t{64} << 10;
+
 absl::StatusOr<absl_nonnull std::unique_ptr<StackSwitch>> StackSwitch::Make(
     size_t bytes) {
   auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
@@ -60,12 +64,13 @@ absl::StatusOr<absl_nonnull std::unique_ptr<StackSwitch>> StackSwitch::Make(
   bedrock::FileDescriptor none;
   ASSIGN_OR_RETURN(
       void *memory,
-      bedrock::syscalls::mmap(nullptr, page + size, PROT_READ | PROT_WRITE,
+      bedrock::syscalls::mmap(nullptr, kGuard + size, PROT_READ | PROT_WRITE,
                               kFlags | MAP_STACK | MAP_NORESERVE, none, 0));
   // Unmaps it if the next call fails.
   std::unique_ptr<StackSwitch> made(new StackSwitch(
-      bedrock::SpanOf(static_cast<std::byte *>(memory), page + size), page));
-  RETURN_IF_ERROR(bedrock::syscalls::mmap(memory, page, PROT_NONE,
+      bedrock::SpanOf(static_cast<std::byte *>(memory), kGuard + size),
+      kGuard));
+  RETURN_IF_ERROR(bedrock::syscalls::mmap(memory, kGuard, PROT_NONE,
                                           kFlags | MAP_FIXED, none, 0)
                       .status());
   made->Start();

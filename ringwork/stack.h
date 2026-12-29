@@ -44,10 +44,10 @@ class StackWait {
 // (fesetround(3)).
 class Stack {
  public:
-  // Of `bytes`, rounded up to whole pages, and a page below them whose first
+  // Of `bytes`, rounded up to whole pages, and 64 KiB below them whose first
   // use ends the program: a deeper call does not write over what is there. A
-  // frame of more than a page can step over that one: a library that has such
-  // is to be built with -fstack-clash-protection.
+  // larger frame can step over those: a library that has such is to be built
+  // with -fstack-clash-protection.
   static absl::StatusOr<absl_nonnull std::unique_ptr<Stack>> Make(size_t bytes);
   Stack(const Stack &) = delete;
   Stack &operator=(const Stack &) = delete;

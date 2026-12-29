@@ -723,7 +723,7 @@ _SWITCH_PROOFS = [
             planted(
                 name = "whole_mapping",
                 src = "//ringwork:stack_switch.cc",
-                check = "the stack is what is above the guard page",
+                check = "the stack is what is above the guard",
                 library = "//ringwork:stack_switch",
                 new = "context.uc_stack.ss_sp = memory_.data();",
                 old = "context.uc_stack.ss_sp = bottom();",
@@ -755,10 +755,10 @@ _SWITCH_PROOFS = [
             planted(
                 name = "no_guard",
                 src = "//ringwork:stack_switch.cc",
-                check = "a guard page at the bottom of the stack",
+                check = "a guard at the bottom of the stack",
                 library = "//ringwork:stack_switch",
-                new = "bedrock::syscalls::mmap(memory, page, PROT_READ,",
-                old = "bedrock::syscalls::mmap(memory, page, PROT_NONE,",
+                new = "bedrock::syscalls::mmap(memory, kGuard, PROT_READ,",
+                old = "bedrock::syscalls::mmap(memory, kGuard, PROT_NONE,",
             ),
         ],
     ),
