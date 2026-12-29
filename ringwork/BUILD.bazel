@@ -58,6 +58,7 @@ cc_library(
     tags = ["manual"],
     visibility = ["//visibility:public"],
     deps = [
+        "@absl//absl/base:config",
         "@absl//absl/base:nullability",
         "@bedrock//bedrock:blocking",
     ],
