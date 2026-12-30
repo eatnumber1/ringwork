@@ -1335,11 +1335,22 @@ proof(
 
 _MUTEX_DEPS = [
     "//ringwork:co",
+    "//ringwork:event",
     "//ringwork:inbox",
     "//ringwork:io",
     "//ringwork:mutex",
+    "//ringwork:status_macros",
+    "@absl//absl/status",
     "@absl//absl/status:statusor",
     "@googletest//:gtest",
+]
+
+_MUTEX_REPLACED = [
+    "_ZN4absl12lts_202608175Mutex4lockEv",
+    "_ZN4absl12lts_202608175Mutex6unlockEv",
+    "_ZN4absl12lts_202608175Mutex4DtorEv",
+    "_ZN4absl12lts_2026081722internal_any_invocable19LocalManager" +
+    "TrivialENS1_14FunctionToCallEPNS1_15TypeErasedStateES4_",
 ]
 
 cc_library(
@@ -1360,6 +1371,7 @@ cc_test(
     timeout = "short",
     srcs = ["mutex_test.cc"],
     deps = _MUTEX_DEPS + [
+        ":mutex_lock_proof_named",
         ":mutex_proof_named",
         "@bedrock//bedrock/proof:proved_test",
         "@bedrock//bedrock/proof:proved_test_native",
@@ -1400,13 +1412,7 @@ proof(
             ),
         ]
     ],
-    replaced = [
-        "_ZN4absl12lts_202608175Mutex4lockEv",
-        "_ZN4absl12lts_202608175Mutex6unlockEv",
-        "_ZN4absl12lts_202608175Mutex4DtorEv",
-        "_ZN4absl12lts_2026081722internal_any_invocable19LocalManager" +
-        "TrivialENS1_14FunctionToCallEPNS1_15TypeErasedStateES4_",
-    ],
+    replaced = _MUTEX_REPLACED,
     sometimes = [
         "Has(second) && cancel_second",
         "Has(third)",
@@ -1418,6 +1424,49 @@ proof(
         ":one_thread_mutex_stub",
     ],
     test = "MutexTest.OneAtATimeHasItInTheOrderInWhichTheyAsked",
+    deps = _MUTEX_DEPS,
+)
+
+proof(
+    name = "mutex_lock_proof",
+    errnos = True,
+    plants = [
+        planted(
+            name = name,
+            src = "//ringwork:mutex.cc",
+            check = check,
+            library = "//ringwork:mutex",
+            new = new,
+            old = old,
+        )
+        for name, check, old, new in [
+            (
+                "mutex_lock_lets_go_at_once",
+                "Has(after) == cancelled",
+                "held_.emplace(std::move(held));",
+                "static_cast<void>(held);",
+            ),
+            (
+                "mutex_lock_hides_the_error",
+                "got_it == !cancelled",
+                "CO_ASSIGN_OR_RETURN(Mutex::Held held, " +
+                "co_await mutex_.Lock());\n" +
+                "  held_.emplace(std::move(held));",
+                "absl::StatusOr<Mutex::Held> held = " +
+                "co_await mutex_.Lock();\n" +
+                "  if (held.ok()) held_.emplace(*std::move(held));",
+            ),
+        ]
+    ],
+    replaced = _MUTEX_REPLACED,
+    sometimes = ["cancelled"],
+    source = "mutex_test.cc",
+    strategy = "split-dfs",
+    stubs = [
+        ":no_state_stub",
+        ":one_thread_mutex_stub",
+    ],
+    test = "MutexTest.AMutexLockHasItOverAWaitUntilItGoes",
     deps = _MUTEX_DEPS,
 )
 
