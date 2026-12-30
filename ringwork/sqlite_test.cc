@@ -408,12 +408,23 @@ INSTANTIATE_TEST_SUITE_P(Modes, NeighbourTest,
                            return std::string(mode.param);
                          });
 
-// Has the connection for a while, over a write to the disk.
+// Lets the other coroutines of the thread run.
+Co<absl::Status> LetOthersRun() {
+  co_return (co_await Blocking([] { return 0; })).status();
+}
+
+// Has the connection for a while, over a write to the disk and another wait.
 Co<absl::Status> Insert(SqliteConnection &database, std::string_view value,
-                        std::vector<std::string> &began) {
-  co_return co_await UseRaw(database, [&](Connection &connection) {
-    began.emplace_back(value);
-    return connection.Exec(absl::StrCat("INSERT INTO t VALUES('", value, "')"));
+                        std::vector<std::string> &steps) {
+  // It outlives its coroutine, which is awaited here.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-capturing-lambda-coroutines): so
+  co_return co_await database.Use([&](SqliteCalls &db) -> Co<absl::Status> {
+    steps.emplace_back(value);
+    CO_RETURN_IF_ERROR(
+        co_await db.Exec(absl::StrCat("INSERT INTO t VALUES('", value, "')")));
+    CO_RETURN_IF_ERROR(co_await LetOthersRun());
+    steps.emplace_back("end");
+    co_return absl::OkStatus();
   });
 }
 
@@ -426,12 +437,12 @@ TEST_F(SqliteTest, ACancelledRunIsWholeOrDoesNotBegin) {
                             })),
               IsOk());
 
-  std::vector<std::string> began;
-  Request<absl::Status> first(*ring_, Insert(*database, "1", began));
-  Request<absl::Status> second(*ring_, Insert(*database, "2", began));
+  std::vector<std::string> steps;
+  Request<absl::Status> first(*ring_, Insert(*database, "1", steps));
+  Request<absl::Status> second(*ring_, Insert(*database, "2", steps));
   first.Start();
   second.Start();
-  ASSERT_THAT(began, ElementsAreArray({"1"}));
+  ASSERT_THAT(steps, ElementsAreArray({"1"}));
   ASSERT_THAT(first.result(), Eq(std::nullopt));
   first.Cancel();
   second.Cancel();
@@ -441,7 +452,7 @@ TEST_F(SqliteTest, ACancelledRunIsWholeOrDoesNotBegin) {
   EXPECT_THAT(first.result(), Optional(IsOk()));
   EXPECT_THAT(second.result(),
               Optional(ResultOf(bedrock::StatusToErrno, Eq(ECANCELED))));
-  EXPECT_THAT(began, ElementsAreArray({"1"}));
+  EXPECT_THAT(steps, ElementsAreArray({"1", "end"}));
   EXPECT_THAT(RunOne(UseRaw(*database,
                             [](Connection &connection) {
                               EXPECT_THAT(
@@ -457,11 +468,6 @@ Co<absl::Status> MakeTable(SqliteConnection &database) {
   co_return co_await UseRaw(database, [](Connection &connection) {
     return connection.Exec("CREATE TABLE t(a, b)");
   });
-}
-
-// Lets the other coroutines of the thread run.
-Co<absl::Status> LetOthersRun() {
-  co_return (co_await Blocking([] { return 0; })).status();
 }
 
 // Each lambda here outlives its coroutine:
@@ -614,6 +620,8 @@ Co<absl::Status> LeaveARead(SqliteConnection &database) {
   co_return co_await database.Use([](SqliteCalls &db) -> Co<absl::Status> {
     CO_ASSIGN_OR_RETURN(SqliteStatement select,
                         co_await db.Prepared("SELECT a FROM t WHERE b=?"));
+    EXPECT_THAT((co_await db.Prepared("SELECT no_column FROM t")).status(),
+                StatusIs(absl::StatusCode::kInternal));
     std::vector<uint8_t> secret = {1, 2};
     CO_RETURN_IF_ERROR(select.BindSecret(1, secret));
     EXPECT_THAT(co_await select.Step(), IsOkAndHolds(true));
@@ -641,6 +649,33 @@ TEST_F(SqliteTest, AStatementReadsUntilItIsReset) {
                             })),
               IsOk());
   EXPECT_THAT(RunOne(LeaveARead(*database)), IsOk());
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+Co<absl::Status> InsertDurably(SqliteConnection &database,
+                               std::vector<int> &ended) {
+  co_return co_await database.Use([&](SqliteCalls &db) -> Co<absl::Status> {
+    co_return co_await db.Transaction(
+        [&](SqliteCalls &inner) -> Co<absl::Status> {
+          CO_RETURN_IF_ERROR(co_await inner.Exec("INSERT INTO t VALUES(1, 1)"));
+          ended.push_back(1);
+          co_return absl::OkStatus();
+        },
+        bedrock::sqlite3::Durability::kSync);
+  });
+}
+
+TEST_F(SqliteTest, OthersRunWhileATransactionIsCommitted) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("commit")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  std::vector<int> ended;
+  Request<absl::Status> request(*ring_, InsertDurably(*database, ended));
+  request.Start();
+  while (ended.empty()) ASSERT_THAT(ring_->RunOnce(), IsOk());
+  EXPECT_THAT(request.result(), Eq(std::nullopt));
+  while (!request.result().has_value()) ASSERT_THAT(ring_->RunOnce(), IsOk());
+  EXPECT_THAT(request.result(), Optional(IsOk()));
   EXPECT_THAT(RunOne(database->Close()), IsOk());
 }
 

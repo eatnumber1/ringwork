@@ -32,6 +32,8 @@ class SqliteStatement;
 //
 // One call at a time, and none while a Transaction of the same object is under
 // way, whose body has an object of its own: such a call is FailedPrecondition.
+// Nor is a SqliteStatement bound or read while a call is under way, though that
+// is not refused.
 class SqliteCalls {
  public:
   using Connection = bedrock::sqlite3::Connection;

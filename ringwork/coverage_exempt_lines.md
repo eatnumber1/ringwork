@@ -9,3 +9,6 @@ for a whole file that no measured program links. Write a `|` in a cell as `\|`.
 
 | File | Text of the line | Reason |
 |---|---|---|
+| `ringwork/proof/stack_steps.h` | `static void CallOf(StackSwitch &stack) { stack.call_(); }` | only the proofs of the stack call it, in their stand-in for the switch |
+| `ringwork/proof/stack_steps.h` | `static void HasBegun(StackSwitch &stack) { stack.begun_ = false; }` | only the proofs of the stack call it, in their stand-in for the switch |
+| `ringwork/proof/proof_only/glibc_stack_stubs.cc` | `(no coverage record)` | the proofs alone link it, in the place of the C library |
