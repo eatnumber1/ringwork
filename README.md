@@ -115,9 +115,9 @@ rises, the commit needs a line `Grows: ringwork/instruction_counts.txt REASON`.
 
 Two of the tests are [bedrock's checks](https://github.com/eatnumber1/bedrock).
 `style_checks_test` is its lint, which refuses a blocking call in the body of a
-coroutine and a lock held over a `co_await`. `blocking_calls_test` follows what
-the coroutines of `co::syscalls` call further down. `lint/` has the findings
-that are allowed.
+coroutine, and there a lock that blocks. (`co::MutexLock` is the one to hold
+over a `co_await`.) `blocking_calls_test` follows what the coroutines of
+`co::syscalls` call further down. `lint/` has the findings that are allowed.
 
 ## The rules
 

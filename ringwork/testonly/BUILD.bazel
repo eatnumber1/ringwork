@@ -99,4 +99,24 @@ cc_library(
     alwayslink = True,
 )
 
+# Its compilation is the test: it fails unless clang refuses what it should.
+cc_library(
+    name = "mutex_refused",
+    testonly = True,
+    srcs = ["mutex_refused.cc"],
+    copts = [
+        "-Xclang",
+        "-verify",
+        "-Xclang",
+        "-verify-ignore-unexpected=note",
+    ],
+    deps = [
+        "//ringwork:co",
+        "//ringwork:mutex",
+        "//ringwork:status_macros",
+        "@absl//absl/base:core_headers",
+        "@absl//absl/status",
+    ],
+)
+
 style_findings_here()

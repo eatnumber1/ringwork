@@ -32,3 +32,5 @@
 ringwork/rtsan_setup.cc | #pragma clang diagnostic push | the wrappers of that file | the names are the sanitizer's and the linker's
 ringwork/rtsan_setup.cc | #pragma clang diagnostic ignored "-Wreserved-identifier" | the wrappers of that file | the names are the sanitizer's and the linker's
 ringwork/rtsan_setup.cc | #pragma clang diagnostic pop | the wrappers of that file | the names are the sanitizer's and the linker's
+ringwork/testonly/mutex_refused.cc | #pragma clang diagnostic warning "-Wthread-safety" | that file | the test is which warnings clang gives; as errors they would leave no object file
+ringwork/testonly/mutex_refused.cc | #pragma clang diagnostic ignored "-Wunused-member-function" | that file | nobody calls the examples of what clang refuses

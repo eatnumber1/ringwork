@@ -2,6 +2,7 @@
 #include "ringwork/mutex.h"
 
 #include <deque>
+#include <utility>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -9,6 +10,7 @@
 #include "bedrock/blocking.h"
 #include "ringwork/co.h"
 #include "ringwork/event.h"
+#include "ringwork/status_macros.h"
 
 namespace co {
 namespace {
@@ -58,6 +60,12 @@ void Mutex::Unlock() {
     waiting_.front()->Set();
     waiting_.pop_front();
   });
+}
+
+Co<absl::Status> MutexLock::Lock() {
+  CO_ASSIGN_OR_RETURN(Mutex::Held held, co_await mutex_.Lock());
+  held_.emplace(std::move(held));
+  co_return absl::OkStatus();
 }
 
 }  // namespace co
