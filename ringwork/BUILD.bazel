@@ -807,6 +807,7 @@ cc_library(
     deps = [
         ":co",
         ":event",
+        ":status_macros",
         "@absl//absl/base:core_headers",
         "@absl//absl/base:nullability",
         "@absl//absl/status",

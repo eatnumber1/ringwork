@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Mutex among three that want it: one at a time has it, the next one is the one
-// that asked first and still waits, and nobody's cancellation loses it.
+// that asked first and still waits, and nobody's cancellation loses it. And
+// MutexLock, which has it over a wait.
 //
 // Not covered: more than three, as each only looks at the head of the queue or
 // at itself; and other threads, whose steps the absl::Mutex puts in a row.
@@ -9,12 +10,15 @@
 #include <optional>
 #include <utility>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/proof/proved_test.h"
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
+#include "ringwork/event.h"
 #include "ringwork/inbox.h"
 #include "ringwork/io.h"
+#include "ringwork/status_macros.h"
 
 namespace co {
 namespace {
@@ -99,6 +103,42 @@ PROVED_TEST(MutexTest, OneAtATimeHasItInTheOrderInWhichTheyAsked) {
   third.reset();
   std::optional<Wanted> last(std::in_place, io, mutex);
   EXPECT_TRUE(Has(last));
+}
+
+Co<absl::Status> HoldsUntil(Mutex &mutex, Event &event, bool &got_it) {
+  MutexLock lock(mutex);
+  CO_RETURN_IF_ERROR(co_await lock.Lock());
+  got_it = true;
+  co_return co_await event.Wait();
+}
+
+PROVED_TEST(MutexTest, AMutexLockHasItOverAWaitUntilItGoes) {
+  InboxIo io;
+  Mutex mutex;
+  std::optional<Wanted> before(std::in_place, io, mutex);
+  Event event;
+  bool got_it = false;
+  Request<absl::Status> holder(io, HoldsUntil(mutex, event, got_it));
+  holder.Start();
+  std::optional<Wanted> after(std::in_place, io, mutex);
+  bool cancelled = Either("cancelled while it waits for the lock");
+  SOMETIMES(cancelled);
+  if (cancelled) holder.Cancel();
+  io.inbox().FinishAnswered();
+
+  before.reset();
+  io.inbox().FinishAnswered();
+  // Had the holder let go at once, `after` would have it now.
+  io.inbox().FinishAnswered();
+  EXPECT_TRUE(holder.result().has_value() == cancelled);
+  EXPECT_TRUE(got_it == !cancelled);
+  EXPECT_TRUE(Has(after) == cancelled);
+
+  event.Set();
+  io.inbox().FinishAnswered();
+  io.inbox().FinishAnswered();
+  EXPECT_TRUE(holder.result().has_value());
+  EXPECT_TRUE(Has(after));
 }
 
 }  // namespace
