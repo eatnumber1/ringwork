@@ -23,6 +23,7 @@ void SwitchStacks(StackPosition &from, StackPosition &to) {
   g_waiting_position = &from;
   g_in_call = !g_in_call;
   if (g_in_call) {
+    StackProof::HasBegun(*g_one_stack);
     StackProof::CallOf(*g_one_stack);
     bedrock::Check(!g_in_call, "the call has gone out");
     return;
