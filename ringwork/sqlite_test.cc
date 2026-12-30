@@ -42,6 +42,7 @@
 #include "bedrock/status.h"
 #include "bedrock/subprocess.h"
 #include "bedrock/syscalls.h"
+#include "bedrock/syscalls_environment.h"
 #include "bedrock/testonly/assert_ok_and_assign.h"
 #include "bedrock/testonly/syscalls_extra.h"
 #include "gmock/gmock.h"
