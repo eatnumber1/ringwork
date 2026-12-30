@@ -74,7 +74,7 @@ ringwork/ring_test.cc|~RingTest|const_local_value|1
 ringwork/ring_test.cc|~RingTest|failure_dropped|1
 ringwork/ring_test.cc|~RingTest|raw_syscall|1
 ringwork/syscalls.cc|<file scope>|capturing_mutating_lambda|1
-ringwork/syscalls.cc|<file scope>|raw_fd_access|1
+ringwork/syscalls.cc|AnswerOfOpen|raw_fd_access|1
 ringwork/syscalls_test.cc|<file scope>|misc-include-cleaner|3
 ringwork/syscalls_test.cc|<file scope>|pointer_without_nullability|1
 ringwork/syscalls_test.cc|INSTANTIATE_TEST_SUITE_P|modernize-type-traits|1
@@ -82,7 +82,7 @@ ringwork/syscalls_test.cc|Run|bugprone-unchecked-optional-access|1
 ringwork/syscalls_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|2
 ringwork/syscalls_test.cc|TEST_P|const_local_value|1
 ringwork/syscalls_test.cc|TEST_P|cppcoreguidelines-avoid-magic-numbers|5
-ringwork/syscalls_test.cc|TEST_P|misc-include-cleaner|2
+ringwork/syscalls_test.cc|TEST_P|misc-include-cleaner|1
 ringwork/syscalls_test.cc|TEST_P|misc-override-with-different-visibility|9
 ringwork/testonly/choices_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/testonly/fake_io.h|cancelled|function_names|1

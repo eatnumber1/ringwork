@@ -18,16 +18,22 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/types.h>
 
+#include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/fd.h"
+#include "bedrock/status.h"
+#include "bedrock/syscalls.h"
 #include "ringwork/co.h"
+#include "ringwork/io.h"
 #include "ringwork/registered_buffer.h"
 
 namespace co::syscalls {
@@ -77,6 +83,26 @@ Co<absl::StatusOr<struct statx>> statx_from_memory(bedrock::DirFd dirfd,
 // Never on the ring: io_uring has none.
 Co<absl::StatusOr<ssize_t>> getdents64(const bedrock::FileDescriptor &fd,
                                        void *absl_nonnull dirp, size_t count);
+// Nor for the four below.
+Co<absl::StatusOr<struct statvfs>> fstatvfs(const bedrock::FileDescriptor &fd);
+Co<absl::StatusOr<size_t>> readlinkat(bedrock::DirFd dirfd,
+                                      std::string_view path,
+                                      void *absl_nonnull buf, size_t size);
+Co<absl::StatusOr<bedrock::FileDescriptor>> open_by_handle_at(
+    const bedrock::FileDescriptor &mount_fd, const file_handle &handle,
+    int flags);
+template <uint64_t kRequest>
+  requires bedrock::IoctlWithArgument<kRequest> &&
+           std::same_as<bedrock::IoctlResult<kRequest>, int>
+Co<absl::StatusOr<int>> ioctl(
+    const bedrock::FileDescriptor &fd,
+    typename bedrock::IoctlRequest<kRequest>::Argument argument) {
+  co_return co_await Blocking([&] {
+    absl::StatusOr<int> answer =
+        bedrock::syscalls::ioctl<kRequest>(fd, argument);
+    return answer.ok() ? *answer : -bedrock::StatusToErrno(answer.status());
+  });
+}
 
 Co<absl::Status> linkat(bedrock::DirFd olddirfd, std::string_view oldpath,
                         bedrock::DirFd newdirfd, std::string_view newpath,
