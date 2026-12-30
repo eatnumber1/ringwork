@@ -80,10 +80,17 @@ Co<absl::StatusOr<struct statx>> statx_from_memory(bedrock::DirFd dirfd,
                                                    std::string_view path,
                                                    int flags,
                                                    unsigned int mask);
-// Never on the ring: io_uring has none.
+// Both follow a symlink. A null buffer of size 0 asks for the length.
+Co<absl::StatusOr<size_t>> getxattr(std::string_view path,
+                                    std::string_view name,
+                                    void *absl_nullable value, size_t size);
+// Never on the ring, unlike getxattr: io_uring has none.
+Co<absl::StatusOr<size_t>> listxattr(std::string_view path,
+                                     void *absl_nullable list, size_t size);
+// Nor for this one.
 Co<absl::StatusOr<ssize_t>> getdents64(const bedrock::FileDescriptor &fd,
                                        void *absl_nonnull dirp, size_t count);
-// Nor for the four below.
+// Nor for the next four.
 Co<absl::StatusOr<struct statvfs>> fstatvfs(const bedrock::FileDescriptor &fd);
 Co<absl::StatusOr<size_t>> readlinkat(bedrock::DirFd dirfd,
                                       std::string_view path,

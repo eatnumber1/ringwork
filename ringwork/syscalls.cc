@@ -260,6 +260,37 @@ Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,
   co_return co_await statx(dirfd, name, flags, mask);
 }
 
+Co<absl::StatusOr<size_t>> getxattr(std::string_view path,
+                                    std::string_view name,
+                                    void *absl_nullable value, size_t size) {
+  std::string of = bedrock::PathForKernel(path);
+  std::string called = bedrock::PathForKernel(name);
+  absl::StatusOr<int> got = co_await OnRing(
+      "getxattr",
+      [&](RingEntry &entry) {
+        io_uring_prep_getxattr(&entry.sqe, called.c_str(),
+                               static_cast<char *>(value), of.c_str(),
+                               Count(size));
+      },
+      [&] {
+        return Answer(
+            bedrock::syscalls::getxattr(of, called, value, Count(size)));
+      });
+  if (got.ok() && size != 0) {
+    bedrock::KernelWrote(value, static_cast<size_t>(*got));
+  }
+  co_return got;
+}
+
+Co<absl::StatusOr<size_t>> listxattr(std::string_view path,
+                                     void *absl_nullable list, size_t size) {
+  std::string of = bedrock::PathForKernel(path);
+  co_return co_await Blocking([&] {
+    return Answer(bedrock::syscalls::listxattr(of, static_cast<char *>(list),
+                                               Count(size)));
+  });
+}
+
 Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd,
                                        void *absl_nonnull dirp, size_t count) {
   co_return co_await Blocking([&] {
