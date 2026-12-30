@@ -213,6 +213,42 @@ TEST_P(SyscallsTest, IoctlNeverUsesTheRing) {
   EXPECT_THAT(version, Eq(right_version));
 }
 
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, GetxattrGivesTheLengthAndTheValue) {
+  constexpr std::string_view kValue = "blue";
+  absl::Status set = sys::fsetxattr(
+      file_, "user.color", std::to_array<uint8_t>({'b', 'l', 'u', 'e'}), 0);
+  ASSERT_THAT(set, IsOk());
+  std::string path = path_ + "/file";
+  EXPECT_THAT(Run(syscalls::getxattr(path, "user.color", nullptr, 0)),
+              IsOkAndHolds(Eq(kValue.size())));
+  std::array<char, kValue.size() + 1> value = {};
+  EXPECT_THAT(
+      Run(syscalls::getxattr(path, "user.color", value.data(), value.size())),
+      IsOkAndHolds(Eq(kValue.size())));
+  EXPECT_THAT(std::string_view(value.data(), kValue.size()), Eq(kValue));
+  EXPECT_THAT(
+      ErrnoOf(Run(syscalls::getxattr(path, "user.color", value.data(), 1))
+                  .status()),
+      Eq(ERANGE));
+}
+
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, ListxattrNeverUsesTheRing) {
+  std::string path = path_ + "/file";
+  constexpr size_t kRoom = 1024;
+  std::array<char, kRoom> names = {};
+  absl::Status set = sys::fsetxattr(file_, "user.color", {}, 0);
+  ASSERT_THAT(set, IsOk());
+  absl::StatusOr<size_t> right = sys::flistxattr(file_, nullptr, 0);
+  ASSERT_THAT(right, IsOk());
+  EXPECT_THAT(Run(syscalls::listxattr(path, nullptr, 0), false),
+              IsOkAndHolds(Eq(*right)));
+  EXPECT_THAT(Run(syscalls::listxattr(path, names.data(), names.size()), false),
+              IsOkAndHolds(Eq(*right)));
+  EXPECT_THAT(std::string(names.data(), *right), HasSubstr("user.color"));
+}
+
 TEST_P(SyscallsTest, NamesAreLinkedRenamedAndRemoved) {
   auto is_there = [&](std::string_view name) {
     return sys::fstatat(dir_, name, AT_SYMLINK_NOFOLLOW).ok();
@@ -266,6 +302,14 @@ TEST_P(SyscallsTest, EachGivesTheErrno) {
   EXPECT_THAT(
       ErrnoOf(Run(syscalls::getdents64(file_, &byte, 1), false).status()),
       Eq(ENOTDIR));
+  EXPECT_THAT(
+      ErrnoOf(Run(syscalls::getxattr(path_ + "/none", "user.color", &byte, 1))
+                  .status()),
+      Eq(ENOENT));
+  EXPECT_THAT(
+      ErrnoOf(
+          Run(syscalls::listxattr(path_ + "/none", &byte, 1), false).status()),
+      Eq(ENOENT));
   EXPECT_THAT(ErrnoOf(Run(syscalls::fstatvfs(closed), false).status()),
               Eq(EBADF));
   EXPECT_THAT(
