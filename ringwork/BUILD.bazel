@@ -894,6 +894,7 @@ cc_library(
         "@bedrock//bedrock:blocking",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock:syscalls_environment",
         "@sqlite//:sqlite3",
     ],
 )
@@ -1059,6 +1060,7 @@ cc_test(
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:subprocess",
         "@bedrock//bedrock:syscalls",
+        "@bedrock//bedrock:syscalls_environment",
         "@bedrock//bedrock/testonly:assert_ok_and_assign",
         "@bedrock//bedrock/testonly:syscalls_extra",
         "@googletest//:gtest",
