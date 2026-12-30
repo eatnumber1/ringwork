@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Each call twice: on a ring, and as the system call that stands in for it.
+// No proof: tried crux-llvm on co::syscalls::fstatvfs, in dcfs's proof of its
+// STATFS. It needs a stub for the system call, so it shows how the answer comes
+// back, and not what the kernel makes of the arguments, which these check.
 #include "ringwork/syscalls.h"
 
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 
 #include <array>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -17,6 +23,7 @@
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
+#include "bedrock/ioctl_requests.h"  // IWYU pragma: keep
 #include "bedrock/status.h"
 #include "bedrock/syscalls.h"
 #include "gmock/gmock.h"
@@ -150,6 +157,62 @@ TEST_P(SyscallsTest, Getdents64ListsAndNeverUsesTheRing) {
               HasSubstr("file"));
 }
 
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, FstatvfsNeverUsesTheRing) {
+  auto told = Run(syscalls::fstatvfs(file_), false);
+  ASSERT_THAT(told, IsOk());
+  absl::StatusOr<struct statvfs> right = sys::fstatvfs(file_);
+  ASSERT_THAT(right, IsOk());
+  EXPECT_THAT(told->f_blocks, Eq(right->f_blocks));
+  EXPECT_THAT(told->f_namemax, Eq(right->f_namemax));
+}
+
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, ReadlinkatNeverUsesTheRing) {
+  constexpr std::string_view kTarget = "to";
+  ASSERT_THAT(sys::symlinkat(kTarget, dir_, "symlink"), IsOk());
+  std::array<char, kTarget.size() + 1> text = {};
+  EXPECT_THAT(
+      Run(syscalls::readlinkat(dir_, "symlink", text.data(), text.size()),
+          false),
+      IsOkAndHolds(Eq(kTarget.size())));
+  EXPECT_THAT(std::string_view(text.data(), kTarget.size()), Eq(kTarget));
+}
+
+// Only a privileged process may open a handle: what the kernel says to the
+// blocking call is right.
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, OpenByHandleAtNeverUsesTheRing) {
+  union {
+    file_handle handle;
+    std::array<std::byte, sizeof(file_handle) + MAX_HANDLE_SZ> room = {};
+  };
+  handle.handle_bytes = MAX_HANDLE_SZ;
+  int mount_id = 0;
+  ASSERT_THAT(sys::name_to_handle_at(dir_, "file", handle, mount_id), IsOk());
+  auto opened = Run(syscalls::open_by_handle_at(dir_, handle, O_RDONLY), false);
+  absl::StatusOr<FileDescriptor> right =
+      sys::open_by_handle_at(dir_, handle, O_RDONLY);
+  ASSERT_THAT(ErrnoOf(opened.status()), Eq(ErrnoOf(right.status())));
+  if (!opened.ok()) GTEST_SKIP() << opened.status();
+  char byte = 0;
+  EXPECT_THAT(sys::pread(*opened, &byte, 1, 0), IsOkAndHolds(Eq(1u)));
+  EXPECT_THAT(byte, Eq('h'));
+}
+
+// Not each file system has a version.
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, IoctlNeverUsesTheRing) {
+  uint32_t version = 0;
+  uint32_t right_version = 0;
+  auto told = Run(syscalls::ioctl<FS_IOC_GETVERSION>(file_, &version), false);
+  EXPECT_THAT(
+      ErrnoOf(told.status()),
+      Eq(ErrnoOf(
+          sys::ioctl<FS_IOC_GETVERSION>(file_, &right_version).status())));
+  EXPECT_THAT(version, Eq(right_version));
+}
+
 TEST_P(SyscallsTest, NamesAreLinkedRenamedAndRemoved) {
   auto is_there = [&](std::string_view name) {
     return sys::fstatat(dir_, name, AT_SYMLINK_NOFOLLOW).ok();
@@ -203,6 +266,21 @@ TEST_P(SyscallsTest, EachGivesTheErrno) {
   EXPECT_THAT(
       ErrnoOf(Run(syscalls::getdents64(file_, &byte, 1), false).status()),
       Eq(ENOTDIR));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::fstatvfs(closed), false).status()),
+              Eq(EBADF));
+  EXPECT_THAT(
+      ErrnoOf(
+          Run(syscalls::readlinkat(dir_, "file", &byte, 1), false).status()),
+      Eq(EINVAL));
+  EXPECT_THAT(
+      ErrnoOf(
+          Run(syscalls::open_by_handle_at(dir_, {}, O_RDONLY), false).status()),
+      Eq(EINVAL));
+  uint32_t version = 0;
+  EXPECT_THAT(
+      ErrnoOf(Run(syscalls::ioctl<FS_IOC_GETVERSION>(closed, &version), false)
+                  .status()),
+      Eq(EBADF));
 }
 
 TEST_P(SyscallsTest, WhatTheRingWouldTakeOtherwiseIsRefused) {

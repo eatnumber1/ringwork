@@ -6,6 +6,7 @@
 #include <liburing/io_uring.h>
 #include <linux/openat2.h>
 #include <linux/stat.h>
+#include <sys/statvfs.h>
 #include <sys/types.h>
 
 #include <algorithm>
@@ -48,6 +49,23 @@ int Answer(const absl::Status &status) {
 template <typename Size>
 int Answer(const absl::StatusOr<Size> &size) {
   return size.ok() ? static_cast<int>(*size) : Answer(size.status());
+}
+
+// The descriptor is the caller's from here.
+int AnswerOfOpen(absl::StatusOr<FileDescriptor> fd) {
+  return fd.ok() ? FdAccess::Release(*std::move(fd)) : Answer(fd.status());
+}
+
+absl::StatusOr<FileDescriptor> Owned(absl::StatusOr<int> opened) {
+  ASSIGN_OR_RETURN(int fd, std::move(opened));
+  return FdAccess::Wrap(fd);
+}
+
+int StatvfsInto(const FileDescriptor &fd, struct statvfs &found) {
+  absl::StatusOr<struct statvfs> answer = bedrock::syscalls::fstatvfs(fd);
+  if (!answer.ok()) return Answer(answer.status());
+  found = *answer;
+  return 0;
 }
 
 // read(2): the most that one call transfers. It fits in an entry and in an
@@ -186,7 +204,7 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
     co_return bedrock::ErrnoToStatus(EINVAL, "openat without a mode");
   }
   std::string name = bedrock::PathForKernel(path);
-  absl::StatusOr<int> opened = co_await OnRing(
+  co_return Owned(co_await OnRing(
       "openat",
       [&](RingEntry &entry) {
         io_uring_prep_openat(&entry.sqe, -1, name.c_str(), flags | O_CLOEXEC,
@@ -194,13 +212,8 @@ Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
         entry.SetFd(dirfd);
       },
       [&] {
-        absl::StatusOr<FileDescriptor> fd =
-            bedrock::syscalls::openat(dirfd, name, flags);
-        return fd.ok() ? FdAccess::Release(*std::move(fd))
-                       : Answer(fd.status());
-      });
-  CO_ASSIGN_OR_RETURN(int fd, std::move(opened));
-  co_return FdAccess::Wrap(fd);
+        return AnswerOfOpen(bedrock::syscalls::openat(dirfd, name, flags));
+      }));
 }
 
 Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
@@ -252,6 +265,31 @@ Co<absl::StatusOr<ssize_t>> getdents64(const FileDescriptor &fd,
   co_return co_await Blocking([&] {
     return Answer(bedrock::syscalls::getdents64(fd, dirp, Count(count)));
   });
+}
+
+Co<absl::StatusOr<struct statvfs>> fstatvfs(const FileDescriptor &fd) {
+  struct statvfs found = {};
+  absl::StatusOr<int> done =
+      co_await Blocking([&] { return StatvfsInto(fd, found); });
+  CO_RETURN_IF_ERROR(done.status());
+  co_return found;
+}
+
+Co<absl::StatusOr<size_t>> readlinkat(DirFd dirfd, std::string_view path,
+                                      void *absl_nonnull buf, size_t size) {
+  std::string name = bedrock::PathForKernel(path);
+  co_return co_await Blocking([&] {
+    return Answer(bedrock::syscalls::readlinkat(
+        dirfd, name, static_cast<char *>(buf), Count(size)));
+  });
+}
+
+Co<absl::StatusOr<FileDescriptor>> open_by_handle_at(
+    const FileDescriptor &mount_fd, const file_handle &handle, int flags) {
+  co_return Owned(co_await Blocking([&] {
+    return AnswerOfOpen(
+        bedrock::syscalls::open_by_handle_at(mount_fd, handle, flags));
+  }));
 }
 
 Co<absl::Status> linkat(DirFd olddirfd, std::string_view oldpath,
