@@ -37,6 +37,7 @@
 #include "ringwork/sqlite.h"
 #include "ringwork/status_macros.h"
 #include "ringwork/testonly/failing_calls.h"
+#include "ringwork/testonly/sqlite_raw.h"
 #include "ringwork/testonly/sqlite_rows.h"
 
 namespace co {
@@ -100,7 +101,7 @@ Co<absl::Status> CommitSeveral(std::string path, std::string_view mode,
   CO_ASSIGN_OR_RETURN(std::unique_ptr<SqliteConnection> database,
                       co_await SqliteConnection::Open({.path = path}));
   // Open has made it "WAL".
-  CO_RETURN_IF_ERROR(co_await database->Run([&](Connection &connection) {
+  CO_RETURN_IF_ERROR(co_await UseRaw(*database, [&](Connection &connection) {
     // The database gets its room in steps of this.
     int chunk = 1 << 14;
     sqlite3_file_control(connection.Get(), "main", SQLITE_FCNTL_CHUNK_SIZE,
@@ -108,7 +109,7 @@ Co<absl::Status> CommitSeveral(std::string path, std::string_view mode,
     return First(connection, absl::StrCat("PRAGMA journal_mode=", mode))
         .status();
   }));
-  absl::Status filled = co_await database->Run([](Connection &connection) {
+  absl::Status filled = co_await UseRaw(*database, [](Connection &connection) {
     // A cache of one page, so that the table is in a file.
     return connection.ExecScript(
         "PRAGMA temp_store=FILE; CREATE TEMP TABLE big(filler);"
@@ -118,7 +119,7 @@ Co<absl::Status> CommitSeveral(std::string path, std::string_view mode,
   bedrock::BlockOnPurpose("a test may log", [&] {
     bedrock::LogIfFailed(filled, "a temporary table");
   });
-  CO_RETURN_IF_ERROR(co_await database->Run([](Connection &connection) {
+  CO_RETURN_IF_ERROR(co_await UseRaw(*database, [](Connection &connection) {
     for (int question :
          {SQLITE_FCNTL_HAS_MOVED, SQLITE_FCNTL_EXTERNAL_READER}) {
       int answer = 0;
@@ -127,7 +128,8 @@ Co<absl::Status> CommitSeveral(std::string path, std::string_view mode,
     return absl::OkStatus();
   }));
   for (int i = 0; i < kCommits; ++i) {
-    absl::Status committed = co_await database->Run(
+    absl::Status committed = co_await UseRaw(
+        *database,
         [&](Connection &connection) { return Commit(connection, i); });
     done[static_cast<size_t>(i)] = committed.ok();
   }

@@ -58,7 +58,8 @@ class Stack {
 
   // Runs `call` on this stack, to its end also if the request is cancelled: an
   // Await in it gives what its wait gives then, which is ECANCELED. One Run at
-  // a time.
+  // a time, but for those that an Await's own coroutine makes: their calls run
+  // on top of the one that awaits it, and have ended before that goes on.
   Co<absl::Status> Run(absl::FunctionRef<void()> call);
 
   // From inside of Run's call alone: has the coroutine of Run await the

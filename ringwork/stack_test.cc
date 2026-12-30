@@ -28,6 +28,7 @@
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
 #include "ringwork/stack_check.h"
+#include "ringwork/status_macros.h"
 #include "ringwork/testonly/fake_io.h"
 
 namespace co {
@@ -101,6 +102,31 @@ TEST_F(StackTest, CallsWaitInTheMiddleOfEachOther) {
     next.Start();
   }).join();
   EXPECT_THAT(got, ElementsAre(1, 2, 2, 3));
+}
+
+// As a transaction does whose body makes calls of its own.
+TEST_F(StackTest, ACallRunsOnTopOfTheOneThatAwaitsIt) {
+  std::vector<int> got;
+  auto inner = [&] { WaitTwice(*stack_, 1, got); };
+  // It outlives its coroutine: Await waits for that.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-capturing-lambda-coroutines): so
+  auto run_inner = [&]() -> Co<absl::Status> {
+    CO_RETURN_IF_ERROR(co_await stack_->Run(inner));
+    got.push_back(0);
+    co_return co_await stack_->Run(inner);
+  };
+  auto outer = [&] {
+    got.push_back(stack_->Await(run_inner).ok() ? 0 : -1);
+    WaitTwice(*stack_, 2, got);
+  };
+  Request<absl::Status> request(io_, stack_->Run(outer));
+  request.Start();
+  while (!request.result().has_value()) {
+    ASSERT_THAT(io_.in_flight(), Eq(1));
+    io_.Finish(0);
+  }
+  EXPECT_THAT(request.result(), Optional(IsOk()));
+  EXPECT_THAT(got, ElementsAre(1, 2, 0, 1, 2, 0, 2, 3));
 }
 
 TEST_F(StackTest, OneThatIsTooLargeIsAnError) {

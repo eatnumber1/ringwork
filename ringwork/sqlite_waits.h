@@ -45,6 +45,17 @@ class SqliteWaits {
   void BlockFromNow() { End(); }
   void AwaitAgain() { Begin(); }
 
+  // From the Run's call: has its coroutine await the coroutine
+  // `body(arguments...)`, whose own Runs are on top of this one, and gives what
+  // that gives.
+  template <typename Body, typename... Arguments>
+  auto StepOut(const Body &body, Arguments &&...arguments) {
+    End();
+    auto given = stack_.Await(body, std::forward<Arguments>(arguments)...);
+    Begin();
+    return given;
+  }
+
   // Whether the caller is the Run's call, and may wait.
   bool OnStack() const {
     return on_stack_.load(std::memory_order_relaxed) == pthread_self();

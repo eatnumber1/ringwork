@@ -6,10 +6,10 @@
 
 #include <cstddef>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 #include "absl/base/nullability.h"
-#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
@@ -17,13 +17,17 @@
 #include "bedrock/sqlite.h"
 #include "bedrock/status.h"
 #include "ringwork/co.h"
-#include "ringwork/mutex.h"
 #include "ringwork/sqlite_open.h"
 #include "ringwork/sqlite_vfs.h"
+#include "ringwork/sqlite_waits.h"
 #include "ringwork/stack.h"
 #include "ringwork/status_macros.h"
 
 namespace co {
+
+using ::bedrock::sqlite3::Connection;
+using ::bedrock::sqlite3::Statement;
+
 namespace {
 
 // As much as a thread has. Only what is used takes memory: some 10 KB for what
@@ -32,24 +36,45 @@ constexpr size_t kStackBytes = size_t{8} << 20;
 
 }  // namespace
 
-// Calls the body of a Run, and keeps what it gives.
-class SqliteConnection::Body {
- public:
-  Body(SqliteConnection &self,
-       absl::FunctionRef<absl::Status(Connection &)> body)
-      : self_(self), body_(body) {}
-  void operator()() {
-    self_.waits_.Begin();
-    status_ = body_(self_.connection_);
-    self_.waits_.End();
-  }
-  const absl::Status &status() const { return status_; }
+absl::Status SqliteCalls::Busy() {
+  return bedrock::FailedPreconditionErrorBuilder()
+         << "a SqliteCalls has one call at a time, and in a transaction those "
+            "of its body's own";
+}
 
- private:
-  SqliteConnection &self_;
-  absl::FunctionRef<absl::Status(Connection &)> body_;
-  absl::Status status_ = absl::OkStatus();
-};
+Co<absl::Status> SqliteCalls::Exec(std::string_view sql) {
+  co_return co_await Raw(
+      [&](Connection &connection) { return connection.Exec(sql); });
+}
+
+Co<absl::Status> SqliteCalls::ExecScript(std::string_view sql) {
+  co_return co_await Raw(
+      [&](Connection &connection) { return connection.ExecScript(sql); });
+}
+
+Co<absl::StatusOr<SqliteStatement>> SqliteCalls::Prepared(
+    std::string_view sql) {
+  CO_ASSIGN_OR_RETURN(Statement * statement,
+                      co_await Raw([&](Connection &connection) {
+                        return connection.Prepared(sql);
+                      }));
+  co_return SqliteStatement(*this, *statement);
+}
+
+Co<absl::StatusOr<bool>> SqliteStatement::Step() {
+  co_return co_await calls_->Raw(
+      [&](Connection &) { return statement_->Step(); });
+}
+
+Co<absl::Status> SqliteStatement::Reset() {
+  co_return co_await calls_->Raw(
+      [&](Connection &) { return statement_->Reset(); });
+}
+
+Co<absl::Status> SqliteStatement::ExecuteOnce() {
+  co_return co_await calls_->Raw(
+      [&](Connection &) { return statement_->ExecuteOnce(); });
+}
 
 SqliteConnection::SqliteConnection(absl_nonnull std::unique_ptr<Stack> stack)
     : stack_(std::move(stack)), waits_(*stack_) {}
@@ -88,30 +113,23 @@ SqliteConnection::Open(bedrock::sqlite3::ConnectionFactory factory) {
   factory.flags &= ~SQLITE_OPEN_SHAREDCACHE;
   factory.flags |= SQLITE_OPEN_PRIVATECACHE;
   CO_RETURN_IF_ERROR(
-      co_await made->Run([&](Connection &connection) -> absl::Status {
-        ASSIGN_OR_RETURN(connection, factory.Open());
-        return absl::OkStatus();
+      // It outlives its coroutine, which is awaited here.
+      // NOLINTNEXTLINE(cppcoreguidelines-avoid-capturing-lambda-coroutines): so
+      co_await made->Use([&](SqliteCalls &calls) -> Co<absl::Status> {
+        co_return co_await calls.Raw(
+            [&](Connection &connection) -> absl::Status {
+              ASSIGN_OR_RETURN(connection, factory.Open());
+              return absl::OkStatus();
+            });
       }));
   co_return made;
 }
 
-Co<absl::Status> SqliteConnection::Run(
-    absl::FunctionRef<absl::Status(Connection &)> body) {
-  CO_ASSIGN_OR_RETURN(Mutex::Held held, co_await mutex_.Lock());
-  // SQLite would take a cancelled read for a broken disk.
-  co_return co_await Shielded(RunAlone(body));
-}
-
-Co<absl::Status> SqliteConnection::RunAlone(
-    absl::FunctionRef<absl::Status(Connection &)> body) {
-  Body call(*this, body);
-  CO_RETURN_IF_ERROR(co_await stack_->Run(call));
-  co_return call.status();
-}
-
 Co<absl::Status> SqliteConnection::Close() {
-  co_return co_await Run(
-      [](Connection &connection) { return connection.Close(); });
+  co_return co_await Use([](SqliteCalls &calls) -> Co<absl::Status> {
+    co_return co_await calls.Raw(
+        [](Connection &connection) { return connection.Close(); });
+  });
 }
 
 }  // namespace co

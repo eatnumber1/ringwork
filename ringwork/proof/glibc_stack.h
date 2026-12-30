@@ -34,6 +34,10 @@ struct GlibcStack {
   // How many calls have begun, and have run.
   int begun = 0;
   int calls = 0;
+  // Whether the first call has gone out to wait, and whether the GoIn that ends
+  // its wait has come.
+  bool waits = false;
+  bool wait_over = false;
 };
 inline GlibcStack g_glibc_stack;
 

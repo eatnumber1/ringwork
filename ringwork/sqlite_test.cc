@@ -17,6 +17,7 @@
 
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -53,6 +54,7 @@
 #include "ringwork/pool.h"
 #include "ringwork/ring.h"
 #include "ringwork/status_macros.h"
+#include "ringwork/testonly/sqlite_raw.h"
 #include "ringwork/testonly/sqlite_rows.h"
 
 namespace co {
@@ -63,6 +65,7 @@ using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
 using ::bedrock::sqlite3::Connection;
 using ::bedrock::sqlite3::ConnectionFactory;
+using ::testing::Contains;
 using ::testing::Each;
 using ::testing::ElementsAreArray;
 using ::testing::Eq;
@@ -193,7 +196,7 @@ Co<absl::Status> OpenAndRun(
     std::string path, absl::FunctionRef<absl::Status(Connection &)> body) {
   CO_ASSIGN_OR_RETURN(std::unique_ptr<SqliteConnection> database,
                       co_await SqliteConnection::Open({.path = path}));
-  CO_RETURN_IF_ERROR(co_await database->Run(body));
+  CO_RETURN_IF_ERROR(co_await UseRaw(*database, body));
   co_return co_await database->Close();
 }
 
@@ -248,12 +251,12 @@ Co<absl::Status> Count(std::string path, int times) {
   factory.flags |= SQLITE_OPEN_URI;
   CO_ASSIGN_OR_RETURN(std::unique_ptr<SqliteConnection> database,
                       co_await SqliteConnection::Open(factory));
-  CO_RETURN_IF_ERROR(co_await database->Run([&](Connection &connection) {
+  CO_RETURN_IF_ERROR(co_await UseRaw(*database, [&](Connection &connection) {
     // Longer than all of them take.
     return connection.ExecScript("PRAGMA busy_timeout=60000");
   }));
   for (int i = 0; i < times; ++i) {
-    CO_RETURN_IF_ERROR(co_await database->Run([&](Connection &connection) {
+    CO_RETURN_IF_ERROR(co_await UseRaw(*database, [&](Connection &connection) {
       return connection.Transaction(
           [&]() -> absl::Status {
             ASSIGN_OR_RETURN(std::vector<std::string> rows,
@@ -314,7 +317,7 @@ class NeighbourTest : public SqliteWorkloadTest {
   absl::StatusOr<std::string> Ours(std::string_view sql) {
     std::vector<std::string> answer;
     RETURN_IF_ERROR(
-        RunOne(ours_->Run([&](Connection &connection) -> absl::Status {
+        RunOne(UseRaw(*ours_, [&](Connection &connection) -> absl::Status {
           ASSIGN_OR_RETURN(std::vector<std::string> rows,
                            Rows(connection, sql));
           answer.insert(answer.end(), rows.begin(), rows.end());
@@ -408,7 +411,7 @@ INSTANTIATE_TEST_SUITE_P(Modes, NeighbourTest,
 // Has the connection for a while, over a write to the disk.
 Co<absl::Status> Insert(SqliteConnection &database, std::string_view value,
                         std::vector<std::string> &began) {
-  co_return co_await database.Run([&](Connection &connection) {
+  co_return co_await UseRaw(database, [&](Connection &connection) {
     began.emplace_back(value);
     return connection.Exec(absl::StrCat("INSERT INTO t VALUES('", value, "')"));
   });
@@ -417,9 +420,10 @@ Co<absl::Status> Insert(SqliteConnection &database, std::string_view value,
 TEST_F(SqliteTest, ACancelledRunIsWholeOrDoesNotBegin) {
   std::unique_ptr<SqliteConnection> database;
   ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("cancelled")})), IsOk());
-  ASSERT_THAT(RunOne(database->Run([](Connection &connection) {
-                return connection.Exec("CREATE TABLE t(a)");
-              })),
+  ASSERT_THAT(RunOne(UseRaw(*database,
+                            [](Connection &connection) {
+                              return connection.Exec("CREATE TABLE t(a)");
+                            })),
               IsOk());
 
   std::vector<std::string> began;
@@ -438,14 +442,209 @@ TEST_F(SqliteTest, ACancelledRunIsWholeOrDoesNotBegin) {
   EXPECT_THAT(second.result(),
               Optional(ResultOf(bedrock::StatusToErrno, Eq(ECANCELED))));
   EXPECT_THAT(began, ElementsAreArray({"1"}));
-  EXPECT_THAT(RunOne(database->Run([](Connection &connection) {
-                EXPECT_THAT(Rows(connection, "SELECT a FROM t"),
-                            IsOkAndHolds(ElementsAreArray({"1"})));
-                return absl::OkStatus();
-              })),
+  EXPECT_THAT(RunOne(UseRaw(*database,
+                            [](Connection &connection) {
+                              EXPECT_THAT(
+                                  Rows(connection, "SELECT a FROM t"),
+                                  IsOkAndHolds(ElementsAreArray({"1"})));
+                              return absl::OkStatus();
+                            })),
               IsOk());
   EXPECT_THAT(RunOne(database->Close()), IsOk());
 }
+
+Co<absl::Status> MakeTable(SqliteConnection &database) {
+  co_return co_await UseRaw(database, [](Connection &connection) {
+    return connection.Exec("CREATE TABLE t(a, b)");
+  });
+}
+
+// Lets the other coroutines of the thread run.
+Co<absl::Status> LetOthersRun() {
+  co_return (co_await Blocking([] { return 0; })).status();
+}
+
+// Each lambda here outlives its coroutine:
+// a Co is awaited in the expression that calls it.
+// NOLINTBEGIN(cppcoreguidelines-avoid-capturing-lambda-coroutines): as said
+
+// Adds a row in two halves, with a wait between them, and then notes it.
+Co<absl::Status> InsertHalves(SqliteConnection &database, int number,
+                              std::vector<int> &noted) {
+  co_return co_await database.Use([&](SqliteCalls &db) -> Co<absl::Status> {
+    CO_RETURN_IF_ERROR(co_await db.Transaction(
+        [&](SqliteCalls &inner) -> Co<absl::Status> {
+          CO_ASSIGN_OR_RETURN(
+              SqliteStatement insert,
+              co_await inner.Prepared("INSERT INTO t VALUES(?, NULL)"));
+          CO_RETURN_IF_ERROR(insert.BindAll(number));
+          CO_RETURN_IF_ERROR(co_await insert.ExecuteOnce());
+          CO_RETURN_IF_ERROR(co_await LetOthersRun());
+          co_return co_await inner.Exec("UPDATE t SET b=a WHERE b IS NULL");
+        },
+        bedrock::sqlite3::Durability::kSync));
+    CO_RETURN_IF_ERROR(co_await LetOthersRun());
+    noted.push_back(number);
+    co_return absl::OkStatus();
+  });
+}
+
+// Reads all, a row at a time, and what the others have noted by then.
+Co<absl::Status> ReadHalves(SqliteConnection &database,
+                            const std::vector<int> &noted,
+                            std::vector<size_t> &sizes) {
+  co_return co_await database.Use([&](SqliteCalls &db) -> Co<absl::Status> {
+    co_return co_await db.ReadTransaction(
+        [&](SqliteCalls &inner) -> Co<absl::Status> {
+          CO_ASSIGN_OR_RETURN(
+              SqliteStatement select,
+              co_await inner.Prepared("SELECT a, b FROM t ORDER BY rowid"));
+          std::vector<int> rows;
+          while (true) {
+            CO_ASSIGN_OR_RETURN(bool has_row, co_await select.Step());
+            if (!has_row) break;
+            EXPECT_FALSE(select.ColumnIsNull(1));
+            EXPECT_THAT(select.ColumnInRange<int>(1),
+                        IsOkAndHolds(select.Column<int>(0)));
+            rows.push_back(select.Column<int>(0));
+            CO_RETURN_IF_ERROR(co_await LetOthersRun());
+          }
+          EXPECT_THAT(rows, ElementsAreArray(noted));
+          sizes.push_back(rows.size());
+          co_return absl::OkStatus();
+        });
+  });
+}
+
+// What a Use changes besides the database changes with it, though others run at
+// each of its waits.
+TEST_F(SqliteTest, AUseIsWholeForTheOthers) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("whole")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  constexpr int kTimes = 10;
+  std::vector<int> noted;
+  std::vector<size_t> sizes;
+  for (int i = 0; i < kTimes; ++i) {
+    Add(InsertHalves(*database, i, noted));
+    Add(ReadHalves(*database, noted, sizes));
+  }
+  EXPECT_THAT(Finish(), Each(IsOk()));
+  EXPECT_THAT(sizes, Contains(kTimes));
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+Co<absl::Status> KeepOnlyTheOuter(SqliteConnection &database) {
+  co_return co_await database.Use([](SqliteCalls &db) -> Co<absl::Status> {
+    absl::Status undone =
+        co_await db.Transaction([](SqliteCalls &inner) -> Co<absl::Status> {
+          CO_RETURN_IF_ERROR(
+              co_await inner.Exec("INSERT INTO t VALUES('undone', 1)"));
+          co_return absl::AbortedError("undo it");
+        });
+    EXPECT_THAT(undone, StatusIs(absl::StatusCode::kAborted));
+    co_return co_await db.Transaction(
+        [](SqliteCalls &outer) -> Co<absl::Status> {
+          CO_RETURN_IF_ERROR(
+              co_await outer.Exec("INSERT INTO t VALUES('outer', 1)"));
+          absl::Status inner_status = co_await outer.Transaction(
+              [](SqliteCalls &inner) -> Co<absl::Status> {
+                CO_RETURN_IF_ERROR(
+                    co_await inner.Exec("INSERT INTO t VALUES('inner', 1)"));
+                co_return absl::AbortedError("undo this one");
+              });
+          EXPECT_THAT(inner_status, StatusIs(absl::StatusCode::kAborted));
+          co_return co_await outer.Exec("INSERT INTO t VALUES('after', 1)");
+        });
+  });
+}
+
+TEST_F(SqliteTest, ABodyThatFailsLeavesNothing) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("undone")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  EXPECT_THAT(RunOne(KeepOnlyTheOuter(*database)), IsOk());
+  EXPECT_THAT(
+      RunOne(UseRaw(*database,
+                    [](Connection &connection) {
+                      EXPECT_THAT(
+                          Rows(connection, "SELECT a FROM t"),
+                          IsOkAndHolds(ElementsAreArray({"outer", "after"})));
+                      return absl::OkStatus();
+                    })),
+      IsOk());
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+Co<absl::Status> CallTwoAtOnce(SqliteConnection &database) {
+  co_return co_await database.Use([](SqliteCalls &db) -> Co<absl::Status> {
+    CO_RETURN_IF_ERROR(co_await db.ExecScript("PRAGMA synchronous=FULL"));
+    auto [first, second] =
+        co_await WhenAll(db.Exec("INSERT INTO t VALUES(1, 1)"),
+                         db.Exec("INSERT INTO t VALUES(2, 2)"));
+    EXPECT_THAT(first, IsOk());
+    EXPECT_THAT(second, StatusIs(absl::StatusCode::kFailedPrecondition));
+    co_return co_await db.Transaction(
+        [&](SqliteCalls &inner) -> Co<absl::Status> {
+          EXPECT_THAT(co_await db.Exec("INSERT INTO t VALUES(3, 3)"),
+                      StatusIs(absl::StatusCode::kFailedPrecondition));
+          co_return co_await inner.Exec("INSERT INTO t VALUES(4, 4)");
+        });
+  });
+}
+
+// SQLite would be called while it is in the middle of another call.
+TEST_F(SqliteTest, TwoCallsAtOnceAreRefused) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("two")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  EXPECT_THAT(RunOne(CallTwoAtOnce(*database)), IsOk());
+  EXPECT_THAT(RunOne(UseRaw(*database,
+                            [](Connection &connection) {
+                              EXPECT_THAT(
+                                  Rows(connection, "SELECT a FROM t"),
+                                  IsOkAndHolds(ElementsAreArray({"1", "4"})));
+                              return absl::OkStatus();
+                            })),
+              IsOk());
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+Co<absl::Status> LeaveARead(SqliteConnection &database) {
+  co_return co_await database.Use([](SqliteCalls &db) -> Co<absl::Status> {
+    CO_ASSIGN_OR_RETURN(SqliteStatement select,
+                        co_await db.Prepared("SELECT a FROM t WHERE b=?"));
+    std::vector<uint8_t> secret = {1, 2};
+    CO_RETURN_IF_ERROR(select.BindSecret(1, secret));
+    EXPECT_THAT(co_await select.Step(), IsOkAndHolds(true));
+    auto checkpoint = [](Connection &connection) {
+      return connection.Checkpoint();
+    };
+    EXPECT_THAT(co_await db.Raw(checkpoint),
+                StatusIs(absl::StatusCode::kUnavailable));
+    CO_RETURN_IF_ERROR(co_await select.Reset());
+    CO_RETURN_IF_ERROR(select.Bind(1, 0));
+    EXPECT_THAT(co_await select.Step(), IsOkAndHolds(false));
+    co_return co_await db.Raw(checkpoint);
+  });
+}
+
+TEST_F(SqliteTest, AStatementReadsUntilItIsReset) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("reset")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  ASSERT_THAT(RunOne(UseRaw(*database,
+                            [](Connection &connection) {
+                              return connection.ExecScript(
+                                  "INSERT INTO t VALUES(1, x'0102');"
+                                  "INSERT INTO t VALUES(2, x'0102')");
+                            })),
+              IsOk());
+  EXPECT_THAT(RunOne(LeaveARead(*database)), IsOk());
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-capturing-lambda-coroutines): as said
 
 // The files of the database `path`, with the permissions and the size of each.
 std::vector<std::string> FilesOf(const std::string &path) {
@@ -569,7 +768,7 @@ TEST_P(SqliteMadeFilesTest, AreAsSqlitesOwn) {
   absl::Status got_status =
       RunOne(OpenInto(ours, {.path = got_uri, .flags = kFlags}));
   if (ours != nullptr) {
-    got_status = RunOne(ours->Run([&](Connection &connection) {
+    got_status = RunOne(UseRaw(*ours, [&](Connection &connection) {
       return MakeFiles(connection, GetParam(), Path("got"), got);
     }));
     EXPECT_THAT(RunOne(ours->Close()), IsOk());
@@ -722,9 +921,9 @@ class TemporaryPathTest : public SqliteTest,
 TEST_P(TemporaryPathTest, IsAsSqlitesOwn) {
   // SQLite's own reads it when SQLite starts.
   ASSERT_THAT(sqlite3_shutdown(), Eq(SQLITE_OK));
-  ASSERT_THAT(
-      bedrock::syscalls::setenv("SQLITE_TMPDIR", GetParam(), /*overwrite=*/true),
-      IsOk());
+  ASSERT_THAT(bedrock::syscalls::setenv("SQLITE_TMPDIR", GetParam(),
+                                        /*overwrite=*/true),
+              IsOk());
   auto directory = [](Connection &connection) {
     std::string path = TextOf(connection, SQLITE_FCNTL_TEMPFILENAME);
     return path.substr(0, path.rfind('/'));
@@ -811,11 +1010,13 @@ TEST_F(SqliteTest, OnlyReadsTheIndexIfAskedTo) {
                                               "?readonly_shm=1"),
                          .flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI})),
               IsOk());
-  EXPECT_THAT(RunOne(ours->Run([](Connection &connection) {
-                EXPECT_THAT(Rows(connection, "SELECT a FROM t"),
-                            IsOkAndHolds(ElementsAreArray({"1"})));
-                return absl::OkStatus();
-              })),
+  EXPECT_THAT(RunOne(UseRaw(*ours,
+                            [](Connection &connection) {
+                              EXPECT_THAT(
+                                  Rows(connection, "SELECT a FROM t"),
+                                  IsOkAndHolds(ElementsAreArray({"1"})));
+                              return absl::OkStatus();
+                            })),
               IsOk());
   EXPECT_THAT(RunOne(ours->Close()), IsOk());
 }

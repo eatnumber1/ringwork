@@ -7,10 +7,34 @@ whose waits do not hold up the thread:
 ```cpp
 CO_ASSIGN_OR_RETURN(std::unique_ptr<SqliteConnection> database,
                     co_await SqliteConnection::Open({.path = path}));
-CO_RETURN_IF_ERROR(co_await database->Run([&](Connection &db) {
-  return db.Transaction([&] { return db.Exec("INSERT INTO t VALUES (1)"); });
-}));
+CO_RETURN_IF_ERROR(
+    co_await database->Use([&](SqliteCalls &db) -> Co<absl::Status> {
+      CO_RETURN_IF_ERROR(co_await db.Transaction(
+          [&](SqliteCalls &db) -> Co<absl::Status> {
+            co_return co_await db.Exec("INSERT INTO t VALUES (1)");
+          }));
+      ++rows;
+      co_return absl::OkStatus();
+    }));
 ```
+
+Other coroutines of the thread may run at a `co_await`, and nowhere else. The
+`Use` has the connection from its beginning to its end, over every wait of its
+body. So what the program keeps in memory along with the database, as `rows`
+here, changes after the transaction is committed and before another `Use`
+begins.
+
+Each `co_await` of a call costs time, though nothing waits. Where that counts,
+`Raw` makes several calls of
+[bedrock's `Connection`](https://github.com/eatnumber1/bedrock/blob/main/bedrock/sqlite.h)
+in one:
+
+```cpp
+co_await db.Raw([&](Connection &connection) { return Find(connection, id); });
+```
+
+Others may run at any of its queries, so what it calls uses no memory that they
+change.
 
 SQLite runs unchanged, on [a stack of its own](stack.md). It reaches files and
 locks through [a VFS](https://sqlite.org/vfs.html), and ours
@@ -25,7 +49,7 @@ another one, run `PRAGMA journal_mode=` afterwards.
 
 ## What still blocks the thread
 
-- What `body` calls besides SQLite.
+- What the function given to `Raw` calls besides SQLite.
 - A database that is named as `file:PATH?vfs=unix`, as that asks for SQLite's
   own VFS.
 - [`PRAGMA threads`](https://sqlite.org/pragma.html#pragma_threads): the thread

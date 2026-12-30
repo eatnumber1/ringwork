@@ -40,16 +40,20 @@ class StackSwitch {
   StackSwitch &operator=(StackSwitch &&) = delete;
   ~StackSwitch();
 
-  // The next GoIn begins `call`, which lives until it has ended. None is under
-  // way.
-  void Begin(absl::FunctionRef<void()> call) { call_ = call; }
+  // The next GoIn begins `call`, which lives until it has ended. One that is
+  // under way waits, and goes on after `call` has ended.
+  void Begin(absl::FunctionRef<void()> call) {
+    call_ = call;
+    begun_ = true;
+  }
 
   // Has the call run until it waits, and gives what it waits for: null once it
   // has ended.
   StackWait *absl_nullable GoIn();
 
-  // From the call: waits, until the next GoIn.
-  void GoOut(StackWait &wait) { Leave(&wait); }
+  // From the call: waits, until the next GoIn with no Begin before it. Those
+  // with one run their calls on top of this one.
+  void GoOut(StackWait &wait);
 
  private:
   friend class StackProof;  // ringwork/proof/stack_steps.h
@@ -69,12 +73,18 @@ class StackSwitch {
   [[noreturn]] static void Calls(StackSwitch *absl_nonnull self);
   // Back to GoIn, which gives `wait`.
   void Leave(StackWait *absl_nullable wait);
+  // The calls begun while another waits. Apart from GoOut, whose frame would
+  // otherwise save and put back a register that a switch had lost, and so hide
+  // that from CheckStackSwitch.
+  void RunOnTop();
   static void Nothing() {}
 
   const std::span<std::byte> memory_;
   const size_t guard_;
   // The one that runs: Begin's.
   absl::FunctionRef<void()> call_ = Nothing;
+  // Whether the next GoIn is to begin it.
+  bool begun_ = false;
   StackWait *absl_nullable wait_ = nullptr;
   StackPosition inside_;
   StackPosition outside_;
