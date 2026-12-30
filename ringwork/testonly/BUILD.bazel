@@ -53,6 +53,21 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "sqlite_raw",
+    testonly = True,
+    srcs = ["sqlite_raw.cc"],
+    hdrs = ["sqlite_raw.h"],
+    visibility = ["//ringwork:__pkg__"],
+    deps = [
+        "//ringwork:co",
+        "//ringwork:sqlite",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@bedrock//bedrock:sqlite",
+    ],
+)
+
 cc_binary(
     name = "sqlite_neighbour",
     srcs = ["sqlite_neighbour.cc"],

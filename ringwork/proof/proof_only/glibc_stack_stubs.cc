@@ -45,17 +45,31 @@ void LeaveOut(bool condition) {
   CrucibleAssume(static_cast<uint8_t>(!condition), __FILE__, __LINE__);
 }
 
-// What the call does that comes with the next GoIn.
+// What the call does that comes with the next GoIn. The first one may wait, and
+// another may begin meanwhile.
 void Call() {
   Check(g_glibc_stack.on_stack, "a call runs on the stack");
   ++g_glibc_stack.calls;
+  if (g_glibc_stack.calls > 1 || !Either("the call waits")) return;
+  g_glibc_stack.waits = true;
+  auto *stack = static_cast<StackSwitch *>(g_glibc_stack.argument);
+  // Nothing looks into the wait.
+  stack->GoOut(*static_cast<StackWait *>(g_glibc_stack.argument));
+  Check(g_glibc_stack.wait_over, "a call goes on after its wait");
+  g_glibc_stack.wait_over = false;
 }
 
 // Whether something comes back to this position. On the new stack that is a
-// GoIn, once, after a Begin.
+// GoIn: after a Begin, or for the call that waits.
 bool ComesBack() {
   if (!g_glibc_stack.on_stack) return Either("comes back to the thread");
-  if (g_glibc_stack.begun > 0 || !Either("comes back to the stack")) {
+  if (g_glibc_stack.waits && Either("the wait is over")) {
+    g_glibc_stack.waits = false;
+    g_glibc_stack.wait_over = true;
+    return true;
+  }
+  int most = g_glibc_stack.waits ? 2 : 1;
+  if (g_glibc_stack.begun >= most || !Either("comes back to the stack")) {
     return false;
   }
   ++g_glibc_stack.begun;
@@ -93,6 +107,7 @@ void LibcLongjmp(const void *absl_nonnull position, int value) {
         "this side can be come back to");
   Check(value != 0, "setjmp is to return no 0");
   Check(g_glibc_stack.calls == g_glibc_stack.begun, "each call runs once");
+  Check(!g_glibc_stack.wait_over, "a call goes on once its wait is over");
   LeaveOut(true);
 }
 

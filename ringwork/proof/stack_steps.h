@@ -25,7 +25,10 @@ inline StackPosition *absl_nullable g_waiting_position = nullptr;
 class StackProof {
  public:
   // The call that Run has begun.
-  static void CallOf(StackSwitch &stack) { stack.call_(); }
+  static void CallOf(StackSwitch &stack) {
+    stack.begun_ = false;
+    stack.call_();
+  }
   static void Wait(Stack &stack, StackWait &wait) {
     stack.switch_->GoOut(wait);
   }

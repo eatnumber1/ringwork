@@ -171,7 +171,21 @@ void StackSwitch::Calls(StackSwitch *absl_nonnull self) {
 #endif
   while (true) {
     self->Leave(nullptr);
+    self->begun_ = false;
     self->call_();
+  }
+}
+
+void StackSwitch::GoOut(StackWait &wait) {
+  Leave(&wait);
+  RunOnTop();
+}
+
+[[gnu::noinline]] void StackSwitch::RunOnTop() {
+  while (begun_) {
+    begun_ = false;
+    call_();
+    Leave(nullptr);
   }
 }
 
