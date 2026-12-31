@@ -69,6 +69,12 @@ class Ring final : public LoopIo {
   // then those that were put off (Turns). It also returns after a signal.
   absl::Status RunOnce() override;
 
+  // Submits all that was started, and finishes each FunctionOperation that has
+  // an answer. It waits for nothing and runs no coroutine, so a coroutine may
+  // call it: the rest is the next RunOnce's. A function that gets an answer
+  // calls neither this nor RunOnce, which would take what this still looks at.
+  absl::Status FinishFunctions();
+
  private:
   // Not the heap's memory: the kernel may write to it after the ring's end, and
   // a mapping that is gone leaves it to the kernel.
@@ -97,9 +103,10 @@ class Ring final : public LoopIo {
   // Gives what waits to the ring while there is room.
   void FillRing();
 
-  // Has the ring do what has come to it, and waits for one completion
-  // unless a coroutine is put off.
-  absl::Status SubmitAndWait();
+  // Has the ring do what has come to it, and then looks for completions, or
+  // waits for one.
+  enum class Then { kLook, kWait };
+  absl::Status SubmitAnd(Then then);
   // Takes one completion of `ring_`.
   absl::Status Handle(const io_uring_cqe &completion);
 

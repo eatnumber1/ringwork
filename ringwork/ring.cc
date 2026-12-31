@@ -187,7 +187,7 @@ void Ring::FillRing() {
   }
 }
 
-absl::Status Ring::SubmitAndWait() {
+absl::Status Ring::SubmitAnd(Then then) {
   FillRing();
   while (watch_wake_ || !waiting_.empty()) {
     int submitted = io_uring_submit(&ring_);
@@ -196,9 +196,8 @@ absl::Status Ring::SubmitAndWait() {
     }
     FillRing();
   }
-  // With a coroutine put off it only looks.
-  int submitted = turns().any_put_off() ? io_uring_submit_and_get_events(&ring_)
-                                        : io_uring_submit_and_wait(&ring_, 1);
+  int submitted = then == Then::kLook ? io_uring_submit_and_get_events(&ring_)
+                                      : io_uring_submit_and_wait(&ring_, 1);
   if (submitted < 0 && submitted != -EINTR) {
     return bedrock::ErrnoToStatus(-submitted, "io_uring_submit_and_wait");
   }
@@ -225,7 +224,8 @@ absl::Status Ring::Handle(const io_uring_cqe &completion) {
 }
 
 absl::Status Ring::RunOnce() {
-  RETURN_IF_ERROR(SubmitAndWait());
+  // With a coroutine put off it only looks.
+  RETURN_IF_ERROR(SubmitAnd(turns().any_put_off() ? Then::kLook : Then::kWait));
   io_uring_cqe *next = nullptr;
   while (io_uring_peek_cqe(&ring_, &next) == 0) {
     io_uring_cqe completion = *next;
@@ -234,6 +234,28 @@ absl::Status Ring::RunOnce() {
     RETURN_IF_ERROR(Handle(completion));
   }
   turns().RunPutOff();
+  return absl::OkStatus();
+}
+
+absl::Status Ring::FinishFunctions() {
+  RETURN_IF_ERROR(SubmitAnd(Then::kLook));
+  io_uring_cqe_iter there = io_uring_cqe_iter_init(&ring_);
+  io_uring_cqe *next = nullptr;
+  while (io_uring_cqe_iter_next(&there, &next)) {
+    void *data = io_uring_cqe_get_data(next);
+    if (data == nullptr || data == this ||
+        !static_cast<Operation *>(data)->has_function()) {
+      continue;
+    }
+    io_uring_cqe completion = *next;
+    // First, as in RunOnce. Its place stays taken, and Handle passes over it.
+    next->user_data = 0;
+    RETURN_IF_ERROR(Handle(completion));
+  }
+  // So that the next RunOnce does not take those for something to do.
+  while (io_uring_peek_cqe(&ring_, &next) == 0 && next->user_data == 0) {
+    io_uring_cqe_seen(&ring_, next);
+  }
   return absl::OkStatus();
 }
 

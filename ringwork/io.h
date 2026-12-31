@@ -96,8 +96,11 @@ class Operation {
   void AnswerEarly(int result);
 
   // Hands `result`, or an earlier answer, to the coroutine that waits, and
-  // gives it a turn (Turns). The operation may be gone when this returns.
+  // gives it a turn (Turns), or to the function of a FunctionOperation. The
+  // operation may be gone when this returns.
   void Finish(int result);
+  // Whether it is a FunctionOperation.
+  bool has_function() const { return has_function_; }
 
   int result() const { return result_; }
 
@@ -130,6 +133,7 @@ class Operation {
 
  private:
   friend class Scope;
+  friend class FunctionOperation;
 
   std::optional<absl::FunctionRef<void(RingEntry &)>> prepare_;
   absl::FunctionRef<int()> call_;
@@ -137,12 +141,32 @@ class Operation {
   Io *absl_nullable io_ = nullptr;
   int result_ = 0;
   bool answered_early_ = false;
+  bool has_function_ = false;
   std::coroutine_handle<> waiter_;
   // Those of its request's Io. Set when it is started.
   Turns *absl_nullable turns_ = nullptr;
   // The other operations of its scope.
   Operation *absl_nullable previous_ = nullptr;
   Operation *absl_nullable next_ = nullptr;
+};
+
+// An operation that no coroutine waits for: `finished` gets the answer, on the
+// thread of the Io, and may end this. The caller gives it to Io::Submit itself,
+// once, and what the three refer to outlives it. An answer that Submit returns
+// does not go to `finished`.
+class FunctionOperation : public Operation {
+ public:
+  FunctionOperation(absl::FunctionRef<void(RingEntry &)> prepare,
+                    absl::FunctionRef<int()> call,
+                    absl::FunctionRef<void(int result)> finished)
+      : Operation(prepare, call), finished_(finished) {
+    has_function_ = true;
+  }
+
+ private:
+  friend class Operation;
+
+  absl::FunctionRef<void(int result)> finished_;
 };
 
 // Carries operations out. Every method is called on one thread, and that is

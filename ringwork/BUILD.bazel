@@ -514,6 +514,7 @@ cc_test(
         ":ring",
         ":syscalls",
         "//ringwork/testonly:fake_io",
+        "@absl//absl/functional:any_invocable",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
         "@absl//absl/status:status_matchers",
