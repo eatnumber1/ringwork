@@ -39,6 +39,10 @@ void Operation::AnswerEarly(int result) {
 
 void Operation::Finish(int result) {
   if (!answered_early_) result_ = result;
+  if (has_function_) {
+    static_cast<FunctionOperation *>(this)->finished_(result_);
+    return;
+  }
   turns_->Run(waiter_);
 }
 

@@ -22,7 +22,9 @@
 #include <thread>
 #include <tuple>
 #include <utility>
+#include <vector>
 
+#include "absl/functional/any_invocable.h"
 #include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
@@ -45,6 +47,7 @@ using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::testing::AllOf;
 using ::testing::Each;
+using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::Gt;
 using ::testing::HasSubstr;
@@ -314,6 +317,73 @@ TEST_F(RingTest, CarriesACommandOfADriver) {
   request.Start();
   RunToEnd(request);
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(0)));
+}
+
+// A read that a function gets, and no coroutine.
+class ReadForFunction {
+ public:
+  ReadForFunction(int fd, std::vector<int> &answers)
+      : fd_(fd), answers_(answers) {}
+  Operation &operation() { return operation_; }
+
+ private:
+  const int fd_;
+  std::vector<int> &answers_;
+  char byte_ = 0;
+  absl::AnyInvocable<void(RingEntry &)> prepare_ = [this](RingEntry &entry) {
+    io_uring_prep_read(&entry.sqe, fd_, &byte_, 1, 0);
+  };
+  absl::AnyInvocable<int()> call_ = [] { return kCalled; };
+  absl::AnyInvocable<void(int)> finished_ = [this](int result) {
+    answers_.push_back(result);
+  };
+  FunctionOperation operation_{prepare_, call_, finished_};
+};
+
+Co<absl::Status> FinishFunctionsOf(Ring &ring) {
+  co_return ring.FinishFunctions();
+}
+
+// Within a coroutine: first alone, then beside a wake and another coroutine,
+// whose answers are there before, and then with nothing there, when it does not
+// wait. RunOnce does the rest, and finishes functions too.
+// No proof: none was tried, as it is the kernel that answers.
+TEST_F(RingTest, FinishesFunctionsAndLeavesTheRestToRunOnce) {
+  auto finish = [this] {
+    Request<absl::Status> request(*ring_, FinishFunctionsOf(*ring_));
+    request.Start();
+    EXPECT_THAT(request.result(), Optional(IsOk()));
+  };
+  std::vector<int> answers;
+  ReadForFunction alone(pipe_[0], answers);
+  EXPECT_THAT(ring_->Submit(alone.operation()), Eq(std::nullopt));
+  Write("w");
+  finish();
+  EXPECT_THAT(answers, ElementsAre(1));
+
+  EXPECT_THAT(bedrock::syscalls::eventfd_write(wake_, 1), IsOk());
+  char byte = 0;
+  Request<Number> before(*ring_, Read(pipe_[0], byte));
+  ReadForFunction beside(pipe_[0], answers);
+  ReadForFunction later(pipe_[0], answers);
+  Write("xy");
+  before.Start();
+  EXPECT_THAT(ring_->Submit(beside.operation()), Eq(std::nullopt));
+  EXPECT_THAT(ring_->Submit(later.operation()), Eq(std::nullopt));
+  for (int i = 0; i < 2; ++i) {
+    finish();
+    EXPECT_THAT(answers, ElementsAre(1, 1));
+  }
+  EXPECT_THAT(before.result(), Eq(std::nullopt));
+  EXPECT_THAT(wakes_, Eq(0));
+
+  RunToEnd(before);
+  EXPECT_THAT(before.result(), Optional(IsOkAndHolds(1)));
+  EXPECT_THAT(wakes_, Eq(1));
+  EXPECT_THAT(answers, ElementsAre(1, 1));
+  Write("z");
+  while (answers.size() == 2) ASSERT_THAT(ring_->RunOnce(), IsOk());
+  EXPECT_THAT(answers, ElementsAre(1, 1, 1));
 }
 
 // Another file, one that takes no command, has its number by then.
