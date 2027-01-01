@@ -101,8 +101,14 @@ int ShmMap(sqlite3_file *absl_nonnull file, int region, int size, int extend,
 int ShmLock(sqlite3_file *absl_nonnull file, int first, int count, int flags) {
   return Of(file).index().Lock(first, count, flags);
 }
+// Two fences alone do not order two threads unless they also read and write one
+// atomic object between them. So each barrier changes this one: of any two the
+// later reads what the earlier wrote, and sees all that its thread had seen.
+// bedrock's proof that a header of the log's index is never torn rests on that
+// (bedrock/sqlite_proof/proof_only/release_acquire.h).
+constinit std::atomic<uint32_t> barriers = 0;
 void ShmBarrier(sqlite3_file *absl_nonnull /*file*/) {
-  std::atomic_thread_fence(std::memory_order_seq_cst);
+  barriers.fetch_add(0, std::memory_order_seq_cst);
 }
 int ShmUnmap(sqlite3_file *absl_nonnull file, int remove) {
   Of(file).index().Unmap(remove != 0);
