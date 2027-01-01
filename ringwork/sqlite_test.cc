@@ -8,9 +8,11 @@
 // the index of its log, for the loops of sqlite_file and for its syncs.
 #include "ringwork/sqlite.h"
 
+#include <bits/types/struct_rusage.h>
 #include <fcntl.h>
 #include <linux/capability.h>
 #include <sqlite3.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -20,6 +22,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -41,6 +44,7 @@
 #include "bedrock/blocking.h"
 #include "bedrock/blocking_pool.h"
 #include "bedrock/fd.h"
+#include "bedrock/span_of.h"
 #include "bedrock/sqlite.h"
 #include "bedrock/status.h"
 #include "bedrock/subprocess.h"
@@ -299,6 +303,67 @@ Co<absl::Status> OpenInto(
     ConnectionFactory factory) {
   CO_ASSIGN_OR_RETURN(database, co_await SqliteConnection::Open(factory));
   co_return absl::OkStatus();
+}
+
+// How many page faults this thread takes as it writes to each page of the index
+// of the log what is there.
+int64_t FaultsOfTheIndex(Connection &connection) {
+  sqlite3_file *file = nullptr;
+  sqlite3_file_control(connection.Get(), "main", SQLITE_FCNTL_FILE_POINTER,
+                       static_cast<void *>(&file));
+  // SQLite's size of a region: WALINDEX_PGSZ. This is the first one.
+  constexpr int kSize = 32768;
+  volatile void *region = nullptr;
+  EXPECT_THAT(file->pMethods->xShmMap(file, 0, kSize, 0, &region),
+              Eq(SQLITE_OK));
+  std::span<volatile std::byte> memory = bedrock::SpanOf(
+      static_cast<std::byte *>(const_cast<void *>(region)), kSize);
+  constexpr size_t kPage = 4096;
+  // The faults of a sanitizer's own memory come here.
+  for (size_t at = 0; at < memory.size(); at += kPage) {
+    static_cast<void>(memory[at]);
+  }
+  struct rusage before = {};
+  getrusage(RUSAGE_THREAD, &before);
+  for (size_t at = 0; at < memory.size(); at += kPage) {
+    std::byte there = memory[at];
+    memory[at] = there;
+  }
+  struct rusage after = {};
+  getrusage(RUSAGE_THREAD, &after);
+  return after.ru_minflt - before.ru_minflt;
+}
+
+// SQLite writes to the index as to any memory. At a fault ext4 notes the time
+// of the change in its journal, and that can wait for the disk.
+TEST_F(SqliteTest, NoUseOfTheIndexOfTheLogTakesAPageFault) {
+  auto make = [](Connection &connection) {
+    return connection.Exec("CREATE TABLE t(a)");
+  };
+  ASSERT_THAT(RunOne(OpenAndRun(Path("index"), make)), IsOk());
+  auto read = [](Connection &connection) {
+    return Rows(connection, "SELECT a FROM t").status();
+  };
+  // One makes the index, and the other finds it.
+  std::unique_ptr<SqliteConnection> first;
+  std::unique_ptr<SqliteConnection> second;
+  for (auto *database : {&first, &second}) {
+    ASSERT_THAT(RunOne(OpenInto(*database, {.path = Path("index")})), IsOk());
+    ASSERT_THAT(RunOne(UseRaw(**database, read)), IsOk());
+  }
+  // An fsync of any file takes along what ext4 has to write before its journal.
+  ASSERT_OK_AND_ASSIGN(
+      bedrock::FileDescriptor other,
+      bedrock::syscalls::open(Path("other"), O_WRONLY | O_CREAT, DEFFILEMODE));
+  ASSERT_THAT(bedrock::syscalls::fsync(other), IsOk());
+  for (auto *database : {&first, &second}) {
+    auto use = [](Connection &connection) {
+      EXPECT_THAT(FaultsOfTheIndex(connection), Eq(0));
+      return absl::OkStatus();
+    };
+    EXPECT_THAT(RunOne(UseRaw(**database, use)), IsOk());
+    EXPECT_THAT(RunOne((*database)->Close()), IsOk());
+  }
 }
 
 // Another program on the same database, with SQLite's own files.

@@ -1081,6 +1081,7 @@ cc_test(
         "@absl//absl/strings:str_format",
         "@bedrock//bedrock:blocking",
         "@bedrock//bedrock:blocking_pool",
+        "@bedrock//bedrock:span_of",
         "@bedrock//bedrock:sqlite",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:subprocess",
