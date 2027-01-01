@@ -56,6 +56,11 @@ Co<absl::StatusOr<size_t>> pwrite(const bedrock::FileDescriptor &fd,
 Co<absl::Status> fsync(const bedrock::FileDescriptor &fd);
 Co<absl::Status> fdatasync(const bedrock::FileDescriptor &fd);
 
+// Waits until `fd` has one of `events`, and gives those that it has (poll(2)):
+// POLLERR and POLLHUP too, which nobody has to ask for.
+Co<absl::StatusOr<int16_t>> poll(const bedrock::FileDescriptor &fd,
+                                 int16_t events);
+
 // EINVAL for O_CREAT and O_TMPFILE. O_CLOEXEC is always added.
 Co<absl::StatusOr<bedrock::FileDescriptor>> openat(bedrock::DirFd dirfd,
                                                    std::string_view path,

@@ -7,6 +7,7 @@
 
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <sys/poll.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 
@@ -128,6 +129,15 @@ TEST_P(SyscallsTest, PwriteWritesAndTheSyncsSucceed) {
   EXPECT_THAT(std::string_view(text.data(), 5), Eq("Jello"));
   EXPECT_THAT(Run(syscalls::fsync(file_)), IsOk());
   EXPECT_THAT(Run(syscalls::fdatasync(file_)), IsOk());
+}
+
+TEST_P(SyscallsTest, PollGivesTheEventsThatItWasAskedFor) {
+  absl::StatusOr<FileDescriptor> counter = sys::eventfd(1);
+  ASSERT_THAT(counter, IsOk());
+  EXPECT_THAT(Run(syscalls::poll(*counter, POLLIN)),
+              IsOkAndHolds(Eq(POLLIN)));
+  EXPECT_THAT(Run(syscalls::poll(*counter, POLLOUT)),
+              IsOkAndHolds(Eq(POLLOUT)));
 }
 
 TEST_P(SyscallsTest, OpenatGivesADescriptorThatExecCloses) {
@@ -292,6 +302,8 @@ TEST_P(SyscallsTest, EachGivesTheErrno) {
               Eq(EBADF));
   EXPECT_THAT(ErrnoOf(Run(syscalls::fsync(closed))), Eq(EBADF));
   EXPECT_THAT(ErrnoOf(Run(syscalls::fdatasync(closed))), Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::poll(closed, POLLIN)).status()),
+              Eq(EBADF));
   EXPECT_THAT(ErrnoOf(Run(syscalls::openat(dir_, "none", 0)).status()),
               Eq(ENOENT));
   EXPECT_THAT(ErrnoOf(Run(syscalls::statx(dir_, "none", 0, 0)).status()),

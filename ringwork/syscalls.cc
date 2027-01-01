@@ -75,6 +75,14 @@ unsigned Count(size_t count) {
   return static_cast<unsigned>(std::min(count, kMost));
 }
 
+// The calling thread waits for as long as it takes.
+int WaitFor(const FileDescriptor &fd, int16_t events) {
+  // poll(2) ignores such a descriptor, and would wait for ever.
+  if (!fd.valid()) return -EBADF;
+  constexpr int kForever = -1;
+  return Answer(bedrock::syscalls::poll(fd, events, kForever));
+}
+
 // What stands for the address in a registered buffer that is not memory of this
 // process: how far it is from the buffer's start (io_uring/rsrc.c:
 // io_import_fixed, Linux v7.3).
@@ -196,6 +204,16 @@ Co<absl::Status> fdatasync(const FileDescriptor &fd) {
                  },
                  [&] { return Answer(bedrock::syscalls::fdatasync(fd)); }))
       .status();
+}
+
+Co<absl::StatusOr<int16_t>> poll(const FileDescriptor &fd, int16_t events) {
+  co_return co_await OnRing(
+      "poll",
+      [&](RingEntry &entry) {
+        io_uring_prep_poll_add(&entry.sqe, -1, static_cast<unsigned>(events));
+        entry.SetFd(fd);
+      },
+      [&] { return WaitFor(fd, events); });
 }
 
 Co<absl::StatusOr<FileDescriptor>> openat(DirFd dirfd, std::string_view path,
