@@ -7,181 +7,183 @@
 # memory from the heap `op/NAME:allocations` times.
 # shrink-only: count prefix=op/
 # op/NAME COUNT, fn/NAME<TAB>COUNT<TAB>FUNCTION
-op/task50 412679
+op/task50 366079
 op/task50:allocations 100
-op/value50 323134
+op/value50 270379
 op/value50:allocations 100
-op/call 42096
+op/call 37595
 op/call:allocations 101
-op/group 109484
+op/group 100181
 op/group:allocations 302
-op/event 96572
+op/event 86172
 op/event:allocations 200
-op/ring_read 90910
+op/ring_read 83410
 op/ring_read:allocations 100
 op/ring_read:io_uring_enter 100
-op/poll_ring_read 271110
+op/poll_ring_read 255510
 op/poll_ring_read:allocations 600
 op/poll_ring_read:fcntl 100
 op/poll_ring_read:poll 100
 op/poll_ring_read:preadv2 100
 op/poll_ring_read:statx 100
-op/waiting 89877
+op/waiting 86505
 op/waiting:allocations 300
 op/waiting:held_bytes 62400
-fn/task50	238600	co::(anonymous namespace)::AwaitTasks() [clone .resume]'2
-fn/task50	127400	co::(anonymous namespace)::One() [clone .resume]'2
-fn/task50	20000	co::(anonymous namespace)::One() [clone .cleanup]
+fn/task50	233600	co::(anonymous namespace)::AwaitTasks() [clone .resume]'2
+fn/task50	102900	co::(anonymous namespace)::One() [clone .resume]'2
 fn/task50	6400	free
-fn/task50	4534	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_0>(co::(anonymous namespace)::CountCoroutine(std::...
-fn/task50	3900	co::(anonymous namespace)::AwaitTasks() [clone .resume]
+fn/task50	5000	co::(anonymous namespace)::One() [clone .cleanup]
+fn/task50	4434	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_0>(co::(anonymous namespace)::CountCoroutine(std::...
 fn/task50	3802	malloc
-fn/task50	2600	co::(anonymous namespace)::One() [clone .resume]
-fn/task50	1600	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/task50	1300	co::Scope::~Scope()
+fn/task50	3800	co::(anonymous namespace)::AwaitTasks() [clone .resume]
+fn/task50	2100	co::(anonymous namespace)::One() [clone .resume]
+fn/task50	1100	co::Turns::Run(std::__1::coroutine_handle<void>)
+fn/task50	1000	co::Scope::~Scope()
 fn/task50	1000	operator new(unsigned long)
-fn/task50	400	__NoopCoro_ResumeDestroy
 fn/task50	400	co::(anonymous namespace)::AwaitTasks() [clone .destroy]
-fn/task50	400	co::RunCoroutine(std::__1::coroutine_handle<void>)
 fn/task50	139	_int_malloc
+fn/task50	100	__NoopCoro_ResumeDestroy
+fn/task50	100	co::RunCoroutine(std::__1::coroutine_handle<void>)
 fn/task50	100	operator delete(void*)
 fn/task50	100	operator delete(void*, unsigned long)
 fn/task50	18	bedrock::CountInstructions(std::__1::basic_string_view<char, std::__1::char_traits<char> >, absl::lts_20260817::FunctionRef<void ()>)
-fn/task50	5	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Count<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::...
 fn/task50	4	alloc_perturb
-fn/value50	163000	co::(anonymous namespace)::AwaitValues() [clone .resume]'2
-fn/value50	135100	co::(anonymous namespace)::Ones() [clone .resume]'2
+fn/task50	2	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Count<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::...
+fn/value50	137500	co::(anonymous namespace)::AwaitValues() [clone .resume]'2
+fn/value50	110100	co::(anonymous namespace)::Ones() [clone .resume]'2
 fn/value50	6400	free
-fn/value50	3800	malloc
+fn/value50	3802	malloc
 fn/value50	3634	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_0>(co::(anonymous namespace)::CountCoroutine(std::...
-fn/value50	3500	co::(anonymous namespace)::AwaitValues() [clone .resume]
-fn/value50	2400	co::(anonymous namespace)::Ones() [clone .resume]
-fn/value50	1600	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/value50	1300	co::Scope::~Scope()
+fn/value50	3000	co::(anonymous namespace)::AwaitValues() [clone .resume]
+fn/value50	1900	co::(anonymous namespace)::Ones() [clone .resume]
+fn/value50	1100	co::Turns::Run(std::__1::coroutine_handle<void>)
+fn/value50	1000	co::Scope::~Scope()
 fn/value50	1000	operator new(unsigned long)
-fn/value50	400	__NoopCoro_ResumeDestroy
 fn/value50	400	co::(anonymous namespace)::AwaitValues() [clone .destroy]
-fn/value50	400	co::RunCoroutine(std::__1::coroutine_handle<void>)
+fn/value50	139	_int_malloc
+fn/value50	100	__NoopCoro_ResumeDestroy
+fn/value50	100	co::RunCoroutine(std::__1::coroutine_handle<void>)
 fn/value50	100	operator delete(void*)
 fn/value50	100	operator delete(void*, unsigned long)
 fn/value50	18	bedrock::CountInstructions(std::__1::basic_string_view<char, std::__1::char_traits<char> >, absl::lts_20260817::FunctionRef<void ()>)
-fn/value50	5	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Count<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::...
-fn/call	9100	co::(anonymous namespace)::Call() [clone .resume]
-fn/call	6420	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2>(co::(anonymous namespace)::CountCoroutine(std::...
+fn/value50	4	alloc_perturb
+fn/value50	2	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Count<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::...
+fn/call	8400	co::(anonymous namespace)::Call() [clone .resume]
 fn/call	6400	free
+fn/call	6220	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2>(co::(anonymous namespace)::CountCoroutine(std::...
 fn/call	3840	malloc
-fn/call	3200	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/call	3100	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
-fn/call	2800	co::internal::OperationAwaiter::await_resume()
-fn/call	1300	co::Scope::~Scope()
-fn/call	1100	co::Scope::Remove(co::Operation&)
+fn/call	3000	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
+fn/call	2500	co::internal::OperationAwaiter::await_resume()
+fn/call	2200	co::Turns::Run(std::__1::coroutine_handle<void>)
 fn/call	1010	operator new(unsigned long)
-fn/call	900	co::Operation::Finish(int)
-fn/call	800	__NoopCoro_ResumeDestroy
-fn/call	800	co::RunCoroutine(std::__1::coroutine_handle<void>)
-fn/call	500	int absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Call()::$_0&, int>(absl::lts_20260817::functional_internal::VoidPtr)
+fn/call	1000	co::Scope::~Scope()
+fn/call	800	co::Operation::Finish(int)
+fn/call	800	co::Scope::Remove(co::Operation&)
 fn/call	400	co::(anonymous namespace)::Call() [clone .destroy]
+fn/call	200	__NoopCoro_ResumeDestroy
+fn/call	200	co::RunCoroutine(std::__1::coroutine_handle<void>)
+fn/call	200	int absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Call()::$_0&, int>(absl::lts_20260817::functional_internal::VoidPtr)
 fn/call	139	_int_malloc
 fn/call	100	operator delete(void*)
 fn/call	100	operator delete(void*, unsigned long)
-fn/call	70	std::__1::vector<co::FakeIo::Entry, std::__1::allocator<co::FakeIo::Entry> >::emplace_back[abi:nqn230108]<co::FakeIo::Entry>(co::FakeIo::Entry&&)::{lambda()#2}::operator()[abi:nqn230108]() const
+fn/call	69	std::__1::vector<co::FakeIo::Entry, std::__1::allocator<co::FakeIo::Entry> >::emplace_back[abi:nqn230108]<co::FakeIo::Entry>(co::FakeIo::Entry&&)::{lambda()#2}::operator()[abi:nqn230108]() const
 fn/call	18	bedrock::CountInstructions(std::__1::basic_string_view<char, std::__1::char_traits<char> >, absl::lts_20260817::FunctionRef<void ()>)
-fn/group	19300	co::(anonymous namespace)::Call() [clone .resume]
 fn/group	19264	free
+fn/group	17900	co::(anonymous namespace)::Call() [clone .resume]
 fn/group	11482	malloc
-fn/group	10000	co::(anonymous namespace)::CallTwice() [clone .resume]
-fn/group	7220	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2>(co::(anonymous namespace)::CountCoroutine(std::...
-fn/group	6300	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
-fn/group	5600	co::internal::OperationAwaiter::await_resume()
-fn/group	4800	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/group	4300	co::internal::GroupAwaiter<int, int>::await_suspend(std::__1::coroutine_handle<void>)
+fn/group	9700	co::(anonymous namespace)::CallTwice() [clone .resume]
+fn/group	7020	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2>(co::(anonymous namespace)::CountCoroutine(std::...
+fn/group	6100	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
+fn/group	5000	co::internal::OperationAwaiter::await_resume()
+fn/group	4200	co::internal::GroupAwaiter<int, int>::await_suspend(std::__1::coroutine_handle<void>)
+fn/group	3300	co::Turns::Run(std::__1::coroutine_handle<void>)
 fn/group	3020	operator new(unsigned long)
-fn/group	2700	co::Scope::~Scope()
-fn/group	2200	co::Scope::Remove(co::Operation&)
-fn/group	2000	__NoopCoro_ResumeDestroy
-fn/group	1800	co::Operation::Finish(int)
+fn/group	2100	co::Scope::~Scope()
 fn/group	1800	co::Scope::Scope(co::Scope&, co::Scope::Reach)
+fn/group	1600	co::Operation::Finish(int)
+fn/group	1600	co::Scope::Remove(co::Operation&)
 fn/group	1222	__memcpy_avx_unaligned_erms
-fn/group	1200	co::RunCoroutine(std::__1::coroutine_handle<void>)
 fn/group	1000	co::Turns::Run(std::__1::coroutine_handle<void>)'2
-fn/group	1000	int absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Call()::$_0&, int>(absl::lts_20260817::functional_internal::VoidPtr)
 fn/group	800	co::(anonymous namespace)::Call() [clone .destroy]
+fn/group	500	__NoopCoro_ResumeDestroy
+fn/group	417	_int_malloc
+fn/group	400	co::(anonymous namespace)::CallTwice() [clone .destroy]
 fn/event	12800	free
-fn/event	12400	co::Event::Wait() [clone .resume]
-fn/event	9000	co::(anonymous namespace)::WaitFor(co::Event&) [clone .resume]
+fn/event	11800	co::Event::Wait() [clone .resume]
+fn/event	8400	co::(anonymous namespace)::WaitFor(co::Event&) [clone .resume]
 fn/event	7602	malloc
-fn/event	5600	absl::lts_20260817::Mutex::unlock()
-fn/event	4527	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_1>(co::(anonymous namespace)::CountCoroutine(std::...
-fn/event	4000	absl::lts_20260817::Mutex::lock()
-fn/event	3500	co::Inbox::FinishAnswered()
-fn/event	3200	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/event	2900	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
-fn/event	2800	co::internal::OperationAwaiter::await_resume()
-fn/event	2700	co::Event::Set()
-fn/event	2700	co::Event::WaitIo::Submit(co::Operation&)
-fn/event	2500	co::Event::Wait()
-fn/event	2500	co::Inbox::Answer(co::Operation&, int)
-fn/event	2000	co::WaitingOperations::Take()
+fn/event	4427	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_1>(co::(anonymous namespace)::CountCoroutine(std::...
+fn/event	4400	absl::lts_20260817::Mutex::unlock()
+fn/event	3200	co::Inbox::FinishAnswered()
+fn/event	2800	absl::lts_20260817::Mutex::lock()
+fn/event	2800	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
+fn/event	2600	co::Event::Set()
+fn/event	2500	co::internal::OperationAwaiter::await_resume()
+fn/event	2400	co::Event::Wait()
+fn/event	2200	co::Event::WaitIo::Submit(co::Operation&)
+fn/event	2200	co::Turns::Run(std::__1::coroutine_handle<void>)
+fn/event	2000	co::Inbox::Answer(co::Operation&, int)
 fn/event	2000	operator new(unsigned long)
-fn/event	1900	co::OperationList::Take()
-fn/event	1800	co::Event::Wait() [clone .destroy]
-fn/event	1300	co::Scope::~Scope()
-fn/ring_read	10700	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .resume]
-fn/ring_read	9700	co::Ring::Submit(co::Operation&)
-fn/ring_read	9200	co::Ring::RunOnce()
+fn/event	1700	co::Event::Wait() [clone .destroy]
+fn/event	1700	co::WaitingOperations::Take()
+fn/event	1600	co::OperationList::Take()
+fn/event	1200	co::AnsweredOperations::Add(co::Operation&, int)
+fn/ring_read	10000	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .resume]
+fn/ring_read	9400	co::Ring::Submit(co::Operation&)
+fn/ring_read	9300	co::Ring::RunOnce()
 fn/ring_read	6400	free
-fn/ring_read	5700	co::(anonymous namespace)::CountRead(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2::operator()() const
-fn/ring_read	5000	co::Operation::Entry() const
-fn/ring_read	4200	__io_uring_submit_and_wait
+fn/ring_read	5400	co::(anonymous namespace)::CountRead(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2::operator()() const
+fn/ring_read	4700	co::Operation::Entry() const
+fn/ring_read	3900	__io_uring_submit_and_wait
 fn/ring_read	3800	malloc
-fn/ring_read	3600	co::Ring::SubmitAndWait()
-fn/ring_read	3300	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long)
-fn/ring_read	3200	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/ring_read	3100	co::Ring::Handle(io_uring_cqe const&)
-fn/ring_read	3100	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
-fn/ring_read	3000	co::Ring::FillRing()
-fn/ring_read	2800	co::internal::OperationAwaiter::await_resume()
-fn/ring_read	1900	void absl::lts_20260817::functional_internal::InvokeObject<co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long)::$_0&, void, co::RingEntry&>(absl::lts_20260817::functional_internal...
-fn/ring_read	1600	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .destroy]
-fn/ring_read	1500	co::RingEntry::SetFd(bedrock::DirFd)
-fn/ring_read	1300	co::Scope::~Scope()
-fn/ring_read	1300	co::Turns::RunPutOff()
+fn/ring_read	3700	co::Ring::SubmitAnd(co::Ring::Then)
+fn/ring_read	3200	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long)
+fn/ring_read	3000	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
+fn/ring_read	2900	co::Ring::FillRing()
+fn/ring_read	2800	co::Ring::Handle(io_uring_cqe const&)
+fn/ring_read	2500	co::internal::OperationAwaiter::await_resume()
+fn/ring_read	2200	co::Turns::Run(std::__1::coroutine_handle<void>)
+fn/ring_read	1600	void absl::lts_20260817::functional_internal::InvokeObject<co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long)::$_0&, void, co::RingEntry&>(absl::lts_20260817::functional_internal...
+fn/ring_read	1200	co::Turns::RunPutOff()
+fn/ring_read	1100	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .destroy]
+fn/ring_read	1000	co::RingEntry::SetFd(bedrock::DirFd)
+fn/ring_read	1000	co::Scope::~Scope()
 fn/poll_ring_read	37300	free
 fn/poll_ring_read	22400	malloc
-fn/poll_ring_read	14500	co::PollRing::Wait()
-fn/poll_ring_read	13400	co::PollRing::Submit(co::Operation&)
+fn/poll_ring_read	14300	co::PollRing::Wait()
+fn/poll_ring_read	13300	co::PollRing::Submit(co::Operation&)
 fn/poll_ring_read	12300	_int_malloc
-fn/poll_ring_read	11800	bedrock::syscalls::poll(std::__1::span<bedrock::syscalls::PollEntry, 18446744073709551615ul>, absl::lts_20260817::Duration)
-fn/poll_ring_read	10700	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .resume]
-fn/poll_ring_read	8400	std::__1::deque<bedrock::BorrowedFd, std::__1::allocator<bedrock::BorrowedFd> >::~deque[abi:nqn230108]()
-fn/poll_ring_read	8100	std::__1::deque<bedrock::BorrowedFd, std::__1::allocator<bedrock::BorrowedFd> >::__add_back_capacity[abi:nqn230108]()
-fn/poll_ring_read	5100	__memcpy_avx_unaligned_erms
-fn/poll_ring_read	7100	bedrock::syscalls::statx(bedrock::DirFd, std::__1::basic_string_view<char, std::__1::char_traits<char> >, int, unsigned int)
-fn/poll_ring_read	7300	std::__1::vector<bedrock::syscalls::PollEntry, std::__1::allocator<bedrock::syscalls::PollEntry> >::emplace_back[abi:nqn230108]<bedrock::syscalls::PollEntry>(bedrock::syscalls::PollEntry&&)::{lambda()...
-fn/poll_ring_read	6100	co::PollRing::RunOnce()
+fn/poll_ring_read	11700	bedrock::syscalls::poll(std::__1::span<bedrock::syscalls::PollEntry, 18446744073709551615ul>, absl::lts_20260817::Duration)
+fn/poll_ring_read	10000	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .resume]
+fn/poll_ring_read	8200	std::__1::deque<bedrock::BorrowedFd, std::__1::allocator<bedrock::BorrowedFd> >::~deque[abi:nqn230108]()
+fn/poll_ring_read	7900	std::__1::deque<bedrock::BorrowedFd, std::__1::allocator<bedrock::BorrowedFd> >::__add_back_capacity[abi:nqn230108]()
+fn/poll_ring_read	7100	std::__1::vector<bedrock::syscalls::PollEntry, std::__1::allocator<bedrock::syscalls::PollEntry> >::emplace_back[abi:nqn230108]<bedrock::syscalls::PollEntry>(bedrock::syscalls::PollEntry&&)::{lambda()...
+fn/poll_ring_read	7000	bedrock::syscalls::statx(bedrock::DirFd, std::__1::basic_string_view<char, std::__1::char_traits<char> >, int, unsigned int)
 fn/poll_ring_read	6000	operator new(unsigned long)
-fn/poll_ring_read	5700	co::(anonymous namespace)::CountRead(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2::operator()() const
-fn/poll_ring_read	5100	bedrock::syscalls::PollMilliseconds(absl::lts_20260817::Duration)
-fn/poll_ring_read	5000	co::Operation::Entry() const
+fn/poll_ring_read	5800	co::PollRing::RunOnce()
+fn/poll_ring_read	5400	co::(anonymous namespace)::CountRead(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_2::operator()() const
+fn/poll_ring_read	5100	__memcpy_avx_unaligned_erms
 fn/poll_ring_read	4800	_int_free_merge_chunk
-fn/poll_ring_read	4200	bedrock::GetErrnoFromStatus(absl::lts_20260817::Status const&)
-fn/poll_ring_read	3900	co::(anonymous namespace)::Transfer(io_uring_sqe const&)
-fn/waiting	42826	_int_malloc
+fn/poll_ring_read	4800	bedrock::syscalls::PollMilliseconds(absl::lts_20260817::Duration)
+fn/poll_ring_read	4700	co::Operation::Entry() const
+fn/poll_ring_read	3600	bedrock::GetErrnoFromStatus(absl::lts_20260817::Status const&)
+fn/poll_ring_read	3600	co::(anonymous namespace)::Transfer(io_uring_sqe const&)
+fn/waiting	42833	_int_malloc
 fn/waiting	12000	malloc
-fn/waiting	7300	co::Event::Wait() [clone .resume]
-fn/waiting	5326	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountWaiting(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_1>(co::(anonymous namespace)::CountWaiting(std::__1:...
-fn/waiting	4100	co::(anonymous namespace)::WaitFor(co::Event&) [clone .resume]
+fn/waiting	7000	co::Event::Wait() [clone .resume]
+fn/waiting	5224	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountWaiting(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_1>(co::(anonymous namespace)::CountWaiting(std::__1:...
+fn/waiting	3800	co::(anonymous namespace)::WaitFor(co::Event&) [clone .resume]
 fn/waiting	3000	operator new(unsigned long)
-fn/waiting	2900	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
-fn/waiting	2700	co::Event::WaitIo::Submit(co::Operation&)
-fn/waiting	2500	co::Event::Wait()
-fn/waiting	1600	co::Turns::Run(std::__1::coroutine_handle<void>)
-fn/waiting	1400	absl::lts_20260817::Mutex::unlock()
-fn/waiting	1197	co::WaitingOperations::Add(co::Operation&)
+fn/waiting	2800	co::Scope::Submit(co::Operation&, std::__1::coroutine_handle<void>)
+fn/waiting	2400	co::Event::Wait()
+fn/waiting	2200	co::Event::WaitIo::Submit(co::Operation&)
 fn/waiting	1188	alloc_perturb
-fn/waiting	1000	absl::lts_20260817::Mutex::lock()
-fn/waiting	400	__NoopCoro_ResumeDestroy
-fn/waiting	400	co::RunCoroutine(std::__1::coroutine_handle<void>)
-fn/waiting	40	unlink_chunk.isra.0
+fn/waiting	1100	absl::lts_20260817::Mutex::unlock()
+fn/waiting	1100	co::Turns::Run(std::__1::coroutine_handle<void>)
+fn/waiting	900	co::WaitingOperations::Add(co::Operation&)
+fn/waiting	700	absl::lts_20260817::Mutex::lock()
+fn/waiting	100	__NoopCoro_ResumeDestroy
+fn/waiting	100	co::RunCoroutine(std::__1::coroutine_handle<void>)
+fn/waiting	60	unlink_chunk.isra.0
 fn/waiting	18	bedrock::CountInstructions(std::__1::basic_string_view<char, std::__1::char_traits<char> >, absl::lts_20260817::FunctionRef<void ()>)
-fn/waiting	5	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::CountWaiting(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_0&, void>(absl::lts_20260817::fun...
+fn/waiting	2	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::CountWaiting(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_0&, void>(absl::lts_20260817::fun...

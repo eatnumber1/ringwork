@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# bedrock's patches of SQLite (MODULE.bazel).
+load("@bedrock//tools:style_checks.bzl", "style_findings_here")
+
+style_findings_here()

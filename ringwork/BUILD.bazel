@@ -1125,6 +1125,7 @@ cc_test(
         "@bedrock//bedrock:blocking_pool",
         "@bedrock//bedrock:span_of",
         "@bedrock//bedrock:sqlite",
+        "@bedrock//bedrock:sqlite_one_program",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:subprocess",
         "@bedrock//bedrock:syscalls",

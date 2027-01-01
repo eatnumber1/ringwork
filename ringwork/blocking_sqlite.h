@@ -15,6 +15,9 @@ namespace co {
 // transactions are shorter than a change of stacks is worth, and for code that
 // is to have either kind.
 //
+// With a connection of a bedrock::sqlite3::OneProgramDatabase no other program
+// makes it wait.
+//
 // Nothing else runs on the thread meanwhile. So it has no lock: one thread
 // uses the connection, or the caller has a lock for it.
 class BlockingSqliteConnection {

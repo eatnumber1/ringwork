@@ -17,6 +17,7 @@ style_checks_test(
         "//ringwork:style_findings",
         "//ringwork/proof:style_findings",
         "//ringwork/testonly:style_findings",
+        "//third_party/sqlite:style_findings",
     ],
     unordered_walk_sites = "lint/unordered_walk_sites.txt",
 )
