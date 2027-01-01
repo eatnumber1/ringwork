@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# The one check that decides whether a pull request may be submitted
+# One of the two checks that decide whether a pull request may be submitted
 # (README.md, "Submitting a change"). BuildBuddy runs it on a machine of its own
 # (https://www.buildbuddy.io/docs/workflows-config), with the builds and tests
-# on its executors, and reports the result to GitHub as `//:presubmit`.
+# on its executors, and reports the result to GitHub as `//:presubmit`. The
+# other is .github/workflows/own_mistakes.yml.
 #
 # The machine is a saved one, whose Bazel has read the tree already. A step that
 # starts Bazel notes its failure and lets the next ones run, so that one run
@@ -60,9 +61,6 @@ actions:
       - run: bazel run @bedrock//commits:commit_subjects -- origin/main..HEAD || echo "FAILED commit_subjects" | tee -a /tmp/failed
       - run: bazel run @bedrock//weakens:weakens_tool -- --base=origin/main --last=HEAD --config=weakens.conf || echo "FAILED weakens_tool" | tee -a /tmp/failed
       - run: git merge-base --is-ancestor HEAD origin/main || bazel run @bedrock//grows:grows_tool -- --first="$(git rev-list --reverse origin/main..HEAD | head -1)" --last="$(git rev-parse HEAD)" || echo "FAILED grows_tool" | tee -a /tmp/failed
-      # Whether each new unit test catches a mistake of its own. It plants them in
-      # this checkout, so nothing else runs meanwhile.
-      - run: bazel run @bedrock//tools/own_mistakes -- --base=origin/main || { git checkout -q .; echo "FAILED own_mistakes" | tee -a /tmp/failed; }
       # How much of the library the tests run, which must not fall below
       # ringwork/coverage_floor.txt.
       - run: bazel coverage --keep_going //ringwork/... || echo "FAILED coverage" | tee -a /tmp/failed

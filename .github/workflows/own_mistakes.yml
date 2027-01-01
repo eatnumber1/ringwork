@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# The check `//:own_mistakes`: whether each new unit test catches a mistake of
+# its own (bedrock's tools/own_mistakes). Mergify's queue asks for it beside
+# `//:presubmit` (.mergify.yml).
+#
+# It runs on a runner of GitHub's, as one run can take more than the hour after
+# which BuildBuddy ends a run. The builds and tests are on BuildBuddy's
+# executors all the same.
+#
+# A change of the base alone starts nothing. GitHub calls it `edited`, as it
+# calls a change of the text, which would then cancel the run. So change the base
+# to main first and push then, or else close the pull request and reopen it.
+#
+# Never `pull_request_target`, which would give the key to a fork's code.
+name: own_mistakes
+
+on:
+  pull_request:
+    branches: [main]
+
+# A push ends the run for the commits before it.
+concurrency:
+  group: own_mistakes-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  own_mistakes:
+    # No `if:` here: GitHub counts a job that is skipped as passed.
+    name: //:own_mistakes
+    runs-on: ubuntu-24.04
+    # Only to end a hang. It is the most that GitHub allows.
+    timeout-minutes: 360
+    steps:
+      # A pull request from a fork gets no key, so it fails here at once. The
+      # key goes into ~/.bazelrc, where buildbuddy.bazelrc looks for it. 200
+      # jobs: the 64 of --config=remote are for a machine that people share.
+      - run: printf '%s\n' "common:remote --remote_header=x-buildbuddy-api-key=${KEY:?this is a fork; to submit it, push its commits to a branch of this repository}" "common:remote --bes_header=x-buildbuddy-api-key=$KEY" "common --config=remote --jobs=200 --noshow_progress --color=no --curses=no" >"$HOME/.bazelrc"
+        env:
+          KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      # The pull request's own commits, not GitHub's merge of them with main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      # The commits as the queue will submit them (buildbuddy.yaml).
+      - run: git -c user.name=ci -c user.email=ci@localhost rebase --keep-base --no-fork-point origin/main
+      - run: git diff --exit-code --stat "$HEAD_SHA" HEAD
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # It plants the mistakes in this checkout.
+      - run: bazel run @bedrock//tools/own_mistakes -- --base=origin/main

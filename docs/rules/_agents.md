@@ -23,7 +23,7 @@ hold, and this does:
   another's work. After the one review of a code change, below, an agent asks
   Mergify's API to queue the pull request, and Mergify's merge queue submits it
   ([README.md](/README.md#submitting-a-change)).
-- Tests before landing: the queue submits a pull request only if its check
-  `//:presubmit` passes on top of `main`.
+- Tests before landing: the queue submits a pull request only if its checks
+  `//:presubmit` and `//:own_mistakes` pass on top of `main`.
 
 <!-- shared rules -->
