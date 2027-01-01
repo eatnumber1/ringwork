@@ -1027,10 +1027,10 @@ cc_library(
     deps = [
         ":sqlite_file",
         "@absl//absl/base:nullability",
-        "@absl//absl/functional:function_ref",
         "@absl//absl/status",
         "@absl//absl/status:status_macros",
         "@absl//absl/status:statusor",
+        "@bedrock//bedrock:caller_locks_ref",
         "@bedrock//bedrock:sqlite",
         "@bedrock//bedrock:status",
         "@sqlite//:sqlite3",

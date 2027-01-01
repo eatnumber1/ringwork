@@ -14,6 +14,10 @@ ringwork/co.h|await_ready|coroutine_promise|9
 ringwork/io.cc|RingEntry::SetFd|raw_fd_access|1
 ringwork/io.cc|RingEntry::SetNewDirectory|raw_fd_access|1
 
+# It lends the memory that the region is mapped at, which stays, and not the
+# element that says where.
+ringwork/sqlite_wal_index.cc|SqliteWalIndex::Map|bedrock-unstable-element|1
+
 # What there was when the lint came. This part only shrinks.
 ringwork/co.h|<file scope>|cppcoreguidelines-special-member-functions|6
 ringwork/co.h|<file scope>|nested_dcfs_namespace|3
