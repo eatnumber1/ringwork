@@ -143,6 +143,9 @@ build:sanitize --linkopt=-fsanitize-link-c++-runtime
 # bedrock leaves its proofs out of a build with this flag: crux can't read
 # instrumented code. The plain build has them.
 build:sanitize --@bedrock//tools/build_settings:sanitizer=asan
+# ASan checks an ioctl(2)'s buffer only with this (off by default). For host
+# tests: a guest takes its options from bedrock's guest/init_main.cc.
+test:sanitize --test_env=ASAN_OPTIONS=handle_ioctl=1
 
 # ThreadSanitizer, which can share a build with neither of those two.
 build:tsan --strip=never
