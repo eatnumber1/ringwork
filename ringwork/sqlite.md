@@ -54,10 +54,7 @@ bedrock (`bedrock-ends-at-pause`) refuses one that lives longer.
 
 `co::BlockingSqliteConnection` (`ringwork/blocking_sqlite.h`) has the same two
 on any `Connection` of bedrock's, with any VFS, and blocks the thread meanwhile.
-It is for a database whose transactions are too short to be worth a stack. With
-bedrock's `OneProgramDatabase` such a connection has no mapped file that could
-block the thread at a page fault: the index of its log is in plain memory, for
-all the connections of the one program that uses the database.
+It is for a database whose transactions are too short to be worth a stack.
 
 SQLite runs unchanged, on [a stack of its own](stack.md). It reaches files and
 locks through [a VFS](https://sqlite.org/vfs.html), and ours

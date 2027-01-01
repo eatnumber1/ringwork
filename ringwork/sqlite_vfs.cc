@@ -31,6 +31,12 @@
 #include "ringwork/sqlite_open.h"
 #include "ringwork/sqlite_waits.h"
 
+// SQLite as it is copies the header of the index while another thread writes
+// it. The patches bring this file (third_party/sqlite/README.md).
+#if !__has_include(<sqlite3_wal_header.h>)
+#error "SQLite lacks the patches; fix: third_party/sqlite/README.md of ringwork"
+#endif
+
 namespace co {
 namespace {
 
