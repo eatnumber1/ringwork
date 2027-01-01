@@ -96,6 +96,12 @@ class CancelSource {
   Scope *absl_nullable scope_ = nullptr;
 };
 
+// As only a call in the co_await's own expression fits, the coroutine of a Co
+// ends before the one that awaits it. So clang may put its frame into that
+// one's, with no memory from the heap.
+template <typename T>
+class [[clang::coro_await_elidable]] Co;
+
 // What a coroutine that gives a T returns. `co_await F()` gives the T.
 // Clang refuses one that is kept longer than a temporary it was passed, or
 // that a function which is no coroutine returns.

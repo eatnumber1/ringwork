@@ -7,8 +7,8 @@
 # memory from the heap `op/NAME:allocations` times.
 # shrink-only: count prefix=op/
 # op/NAME COUNT, fn/NAME<TAB>COUNT<TAB>FUNCTION
-op/task50 992434
-op/task50:allocations 5100
+op/task50 412679
+op/task50:allocations 100
 op/value50 323134
 op/value50:allocations 100
 op/call 42096
@@ -29,24 +29,26 @@ op/poll_ring_read:statx 100
 op/waiting 89877
 op/waiting:allocations 300
 op/waiting:held_bytes 62400
-fn/task50	326400	free
-fn/task50	243400	co::(anonymous namespace)::AwaitTasks() [clone .resume]'2
-fn/task50	193800	malloc
+fn/task50	238600	co::(anonymous namespace)::AwaitTasks() [clone .resume]'2
 fn/task50	127400	co::(anonymous namespace)::One() [clone .resume]'2
-fn/task50	51000	operator new(unsigned long)
-fn/task50	25000	co::(anonymous namespace)::One() [clone .destroy]
-fn/task50	5100	operator delete(void*)
-fn/task50	5100	operator delete(void*, unsigned long)
+fn/task50	20000	co::(anonymous namespace)::One() [clone .cleanup]
+fn/task50	6400	free
 fn/task50	4534	void co::(anonymous namespace)::Counted<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::$_0>(co::(anonymous namespace)::CountCoroutine(std::...
-fn/task50	4000	co::(anonymous namespace)::AwaitTasks() [clone .resume]
+fn/task50	3900	co::(anonymous namespace)::AwaitTasks() [clone .resume]
+fn/task50	3802	malloc
 fn/task50	2600	co::(anonymous namespace)::One() [clone .resume]
 fn/task50	1600	co::Turns::Run(std::__1::coroutine_handle<void>)
 fn/task50	1300	co::Scope::~Scope()
+fn/task50	1000	operator new(unsigned long)
 fn/task50	400	__NoopCoro_ResumeDestroy
 fn/task50	400	co::(anonymous namespace)::AwaitTasks() [clone .destroy]
 fn/task50	400	co::RunCoroutine(std::__1::coroutine_handle<void>)
+fn/task50	139	_int_malloc
+fn/task50	100	operator delete(void*)
+fn/task50	100	operator delete(void*, unsigned long)
 fn/task50	18	bedrock::CountInstructions(std::__1::basic_string_view<char, std::__1::char_traits<char> >, absl::lts_20260817::FunctionRef<void ()>)
 fn/task50	5	void absl::lts_20260817::functional_internal::InvokeObject<co::(anonymous namespace)::Count<co::(anonymous namespace)::CountCoroutine(std::__1::basic_string_view<char, std::__1::char_traits<char> >)::...
+fn/task50	4	alloc_perturb
 fn/value50	163000	co::(anonymous namespace)::AwaitValues() [clone .resume]'2
 fn/value50	135100	co::(anonymous namespace)::Ones() [clone .resume]'2
 fn/value50	6400	free
