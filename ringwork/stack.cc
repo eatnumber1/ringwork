@@ -11,15 +11,16 @@
 #include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "ringwork/co.h"
+#include "ringwork/stack_check.h"
 #include "ringwork/stack_switch.h"
+#include "ringwork/stack_wait.h"
 
 namespace co {
-
-StackWait::~StackWait() = default;
 
 absl::StatusOr<absl_nonnull std::unique_ptr<Stack>> Stack::Make(size_t bytes) {
   ASSIGN_OR_RETURN(std::unique_ptr<StackSwitch> state,
                    StackSwitch::Make(bytes));
+  RETURN_IF_ERROR(CheckStackSwitchOnce(*state));
   return std::unique_ptr<Stack>(new Stack(std::move(state)));
 }
 

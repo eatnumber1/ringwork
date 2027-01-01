@@ -546,8 +546,10 @@ cc_library(
     srcs = ["proof_only/stack_switch_stub.cc"],
     deps = [
         ":stack_steps",
+        "//ringwork:stack_check",
         "//ringwork:stack_switch",
         "@absl//absl/base:nullability",
+        "@absl//absl/status",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock/proof:proved_test",
     ],
@@ -558,6 +560,7 @@ _STACK_DEPS = [
     "//ringwork:co",
     "//ringwork:io",
     "//ringwork:stack",
+    "//ringwork:stack_wait",
     "@absl//absl/base:nullability",
     "@absl//absl/functional:function_ref",
     "@absl//absl/status",
@@ -647,6 +650,7 @@ cc_test(
 )
 
 _STACK_SWITCH_REPLACED = [
+    "_ZN2co20CheckStackSwitchOnceERNS_11StackSwitchE",
     "_ZN2co11StackSwitch4MakeEm",
     "_ZN2co11StackSwitchD1Ev",
     "_ZN2co11StackSwitchD2Ev",

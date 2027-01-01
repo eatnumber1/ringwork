@@ -6,17 +6,22 @@
 
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
+#include "ringwork/stack_switch.h"
 
 namespace co {
 
-// Whether a switch to another stack and back keeps what it is to keep, with the
-// glibc that this program runs with: call it once, before the first co::Stack.
+// Whether a switch to `stack`, which has not run yet, and back keeps what it is
+// to keep, with the glibc that this program runs with.
 //
 // The switch needs more of longjmp(3) than its manual says (stack_switch.cc),
 // and a program that is linked dynamically meets versions of glibc that no test
 // of it has seen. Internal if a register is lost. A worse glibc can also end
-// the program here, before it has served anything.
-absl::Status CheckStackSwitch();
+// the program here.
+absl::Status CheckStackSwitch(StackSwitch &stack);
+
+// The same for Stack::Make: the first `stack` of the program is tried, and that
+// answer given for all. Any on which a call can wait is large enough.
+absl::Status CheckStackSwitchOnce(StackSwitch &stack);
 
 // What it looks with. Fills each register that a call must keep with a number
 // made of `mark`, and calls the function at the address `call` with `argument`.

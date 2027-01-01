@@ -142,7 +142,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":co",
+        ":stack_check",
         ":stack_switch",
+        ":stack_wait",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
@@ -155,14 +157,14 @@ cc_library(
     name = "stack_check",
     srcs = ["stack_check.cc"],
     hdrs = ["stack_check.h"],
-    visibility = ["//visibility:public"],
+    visibility = ["//ringwork/proof:__pkg__"],
     deps = [
         ":co",
-        ":stack",
         ":stack_switch",
+        ":stack_wait",
+        "@absl//absl/base:no_destructor",
         "@absl//absl/base:nullability",
         "@absl//absl/status",
-        "@absl//absl/status:status_macros",
         "@bedrock//bedrock:status",
     ],
 )
@@ -176,8 +178,11 @@ wrapped_cc_test(
     linkopts = ["-Wl,--wrap=longjmp"],
     wrappers = "suite",
     deps = [
+        ":stack",
         ":stack_check",
+        ":stack_switch",
         "@absl//absl/status",
+        "@absl//absl/status:status_macros",
         "@absl//absl/status:status_matchers",
         "@bedrock//bedrock/testonly:wrapper_calls",
         "@googletest//:gtest",
@@ -210,16 +215,26 @@ cc_test(
         ":co",
         ":stack",
         ":stack_check",
+        ":stack_switch",
         ":status_macros",
         "//ringwork/testonly:fake_io",
         "@absl//absl/base:nullability",
         "@absl//absl/status",
+        "@absl//absl/status:status_macros",
         "@absl//absl/status:status_matchers",
         "@absl//absl/status:statusor",
         "@bedrock//bedrock:status",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
+)
+
+cc_library(
+    name = "stack_wait",
+    srcs = ["stack_wait.cc"],
+    hdrs = ["stack_wait.h"],
+    visibility = ["//ringwork/proof:__pkg__"],
+    deps = [":co"],
 )
 
 cc_library(

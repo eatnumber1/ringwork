@@ -28,6 +28,7 @@ The coroutine that an `Await` waits for may itself `Run` calls on the same
 stack. They run on top of the one that waits, which goes on once they have
 ended. A transaction of `ringwork/sqlite.h` waits so for its body.
 
-A program calls `co::CheckStackSwitch()` (`ringwork/stack_check.h`) once as it
-starts. The switch between the stacks needs more of glibc's `longjmp` than its
-manual says, and this looks whether the glibc at hand does it.
+The switch between the stacks needs more of glibc's `longjmp` than its manual
+says. So the first `Stack::Make` of a program tries whether the glibc at hand
+does it, and gives an error instead of a stack if not, as does every later one.
+A program that makes its stacks as it starts learns of it then.

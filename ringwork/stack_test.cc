@@ -21,6 +21,7 @@
 
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
 #include "bedrock/status.h"
@@ -28,6 +29,7 @@
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
 #include "ringwork/stack_check.h"
+#include "ringwork/stack_switch.h"
 #include "ringwork/status_macros.h"
 #include "ringwork/testonly/fake_io.h"
 
@@ -134,6 +136,13 @@ TEST_F(StackTest, OneThatIsTooLargeIsAnError) {
   EXPECT_THAT(
       bedrock::StatusToErrno(Stack::Make(kMoreThanAnAddressSpace).status()),
       Eq(ENOMEM));
+}
+
+// With a stack of its own.
+absl::Status CheckStackSwitch() {
+  ASSIGN_OR_RETURN(std::unique_ptr<StackSwitch> stack,
+                   StackSwitch::Make(kBytes));
+  return CheckStackSwitch(*stack);
 }
 
 TEST_F(StackTest, ThisGlibcSwitchesAsItNeeds) {
