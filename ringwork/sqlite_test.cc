@@ -54,6 +54,7 @@
 #include "bedrock/testonly/syscalls_extra.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "ringwork/blocking_sqlite.h"
 #include "ringwork/co.h"
 #include "ringwork/inbox.h"
 #include "ringwork/io.h"
@@ -72,10 +73,12 @@ using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
 using ::bedrock::sqlite3::Connection;
 using ::bedrock::sqlite3::ConnectionFactory;
+using ::bedrock::sqlite3::Durability;
 using ::testing::Contains;
 using ::testing::Each;
 using ::testing::ElementsAreArray;
 using ::testing::Eq;
+using ::testing::IsEmpty;
 using ::testing::MatchesRegex;
 using ::testing::Optional;
 using ::testing::ResultOf;
@@ -765,8 +768,16 @@ absl::Status InsertOne(Connection &connection) {
   return connection.Exec("INSERT INTO t VALUES(1, 1)");
 }
 
+template <typename Database>
+Co<absl::Status> InsertOnce(Database &database, bool synced) {
+  if (synced) {
+    co_return (co_await database.SyncedTransaction(InsertOne)).status();
+  }
+  co_return (co_await database.Transaction(InsertOne)).status();
+}
+
 // Commits each way, and notes after each whether SQLite knows of a commit that
-// is not synced: a commit that syncs does not tell it, and MakeDurable does.
+// is not synced: a commit that syncs does not tell it, and a sync apart does.
 Co<absl::Status> CommitEachWay(SqliteConnection &database,
                                std::vector<bool> &unsynced) {
   auto note = [&](Connection &connection) -> absl::Status {
@@ -820,11 +831,49 @@ TEST_F(SqliteTest, ASyncedTransactionSyncsWhatIsCommittedBeforeIt) {
   EXPECT_THAT(RunOne(database->Close()), IsOk());
 }
 
-Co<absl::Status> InsertOnce(SqliteConnection &database, bool synced) {
-  if (synced) {
-    co_return (co_await database.SyncedTransaction(InsertOne)).status();
+// Its end commits nothing, so there is no token for it, and nothing of it is in
+// the other one.
+TEST_F(SqliteTest, ATransactionInsideOfAnotherIsRefused) {
+  ASSERT_OK_AND_ASSIGN(Connection connection,
+                       ConnectionFactory{.path = Path("nested")}.Open());
+  ASSERT_THAT(connection.Exec("CREATE TABLE t(a, b)"), IsOk());
+  BlockingSqliteConnection database(connection);
+  EXPECT_THAT(connection.Transaction(
+                  [&] {
+                    for (bool synced : {false, true}) {
+                      EXPECT_THAT(
+                          RunOne(InsertOnce(database, synced)),
+                          StatusIs(absl::StatusCode::kFailedPrecondition));
+                    }
+                    return absl::OkStatus();
+                  },
+                  Durability::kSync),
+              IsOk());
+  EXPECT_THAT(Rows(connection, "SELECT a FROM t"), IsOkAndHolds(IsEmpty()));
+}
+
+// A transaction that SQLite could not roll back is no other one: the next
+// transaction rolls it back first.
+TEST_F(SqliteTest, ATransactionFollowsOneThatCouldNotBeRolledBack) {
+  ASSERT_OK_AND_ASSIGN(Connection connection,
+                       ConnectionFactory{.path = Path("left")}.Open());
+  ASSERT_THAT(connection.Exec("CREATE TABLE t(a, b)"), IsOk());
+  BlockingSqliteConnection database(connection);
+  int length = sqlite3_limit(connection.Get(), SQLITE_LIMIT_SQL_LENGTH, -1);
+  EXPECT_THAT(connection.Transaction([&]() -> absl::Status {
+    RETURN_IF_ERROR(InsertOne(connection));
+    // So that it cannot read a ROLLBACK.
+    sqlite3_limit(connection.Get(), SQLITE_LIMIT_SQL_LENGTH, 1);
+    return bedrock::FailedPreconditionErrorBuilder() << "undo it";
+  }),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  ASSERT_TRUE(connection.InTransaction());
+  sqlite3_limit(connection.Get(), SQLITE_LIMIT_SQL_LENGTH, length);
+  for (bool synced : {true, false}) {
+    EXPECT_THAT(RunOne(InsertOnce(database, synced)), IsOk());
   }
-  co_return (co_await database.Transaction(InsertOne)).status();
+  EXPECT_THAT(Rows(connection, "SELECT a FROM t"),
+              IsOkAndHolds(ElementsAreArray({"1", "1"})));
 }
 
 // One that waits for its COMMIT is told of it, and one that waits for the

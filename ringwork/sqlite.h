@@ -79,6 +79,9 @@ class SqliteCalls {
   Co<std::invoke_result_t<const Call &, Connection &>> Raw(const Call &call) {
     if (busy_) co_return Busy();
     busy_ = true;
+    // A Committed in it is not too old: it is made after the last wait of the
+    // call, and the rest of the co_await goes straight on to here.
+    // NOLINTNEXTLINE(bedrock-ends-at-pause): as said
     std::optional<std::invoke_result_t<const Call &, Connection &>> given;
     auto on_stack = [&] {
       waits_.Begin();

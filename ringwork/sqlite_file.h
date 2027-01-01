@@ -41,13 +41,7 @@ class SqliteFile {
     bool blocks_until_locked = false;
     // Of its -shm.
     bool only_read_index = false;
-    // Whether this is a write-ahead log.
-    bool is_log = false;
   };
-  // For Control, of a write-ahead log alone: the sqlite3_int64 that the
-  // argument points to becomes the number of its syncs that did not fail.
-  // SQLite keeps the numbers up to 100 for its own.
-  static constexpr int kSyncsOfLog = 0x72696e67;
   SqliteFile(SqliteWaits &waits, bedrock::FileDescriptor fd, std::string path,
              std::string_view vfs_name, Options options);
   SqliteFile(const SqliteFile &) = delete;
@@ -86,7 +80,6 @@ class SqliteFile {
   bool keep_log_ = false;
   // SQLITE_FCNTL_CHUNK_SIZE.
   off_t chunk_ = 0;
-  sqlite3_int64 syncs_ = 0;
   DurableSync sync_;
   SqliteLock lock_;
   SqliteWalIndex index_;

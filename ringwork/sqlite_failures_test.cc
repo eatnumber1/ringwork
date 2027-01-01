@@ -136,9 +136,9 @@ Co<absl::Status> CommitSeveral(std::string path, std::string_view mode,
   }
   // It writes nothing, so it has to sync the log itself.
   auto nothing = [](Connection &) { return absl::OkStatus(); };
-  absl::StatusOr<Synced> synced = co_await database->SyncedTransaction(nothing);
+  bool synced = (co_await database->SyncedTransaction(nothing)).ok();
   CO_RETURN_IF_ERROR(co_await UseRaw(*database, [&](Connection &connection) {
-    if (synced.ok()) {
+    if (synced) {
       EXPECT_THAT(mode, Eq("WAL"));
       EXPECT_THAT(connection.StorageFailure(), IsOk());
     }

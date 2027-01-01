@@ -214,7 +214,6 @@ class SqliteVfs::Calls {
         .blocks_until_locked = blocks,
         .only_read_index =
             is_database && sqlite3_uri_boolean(path, "readonly_shm", 0) != 0,
-        .is_log = (flags & SQLITE_OPEN_WAL) != 0,
     };
     reinterpret_cast<OpenFile *>(file)->file =
         std::make_unique<SqliteFile>(
