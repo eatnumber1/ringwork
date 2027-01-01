@@ -13,17 +13,18 @@
 #include <cstddef>
 
 #include "absl/base/nullability.h"
-#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "bedrock/caller_locks_ref.h"
 #include "bedrock/sqlite.h"
 
 namespace co {
 
 // What a transaction does: no coroutine, so nobody else uses the connection
-// meanwhile. But others run whenever SQLite waits in it.
+// meanwhile. But others run whenever SQLite waits in it. It runs before the
+// transaction's co_await ends, and so under its caller's locks.
 using SqliteBody =
-    absl::FunctionRef<absl::Status(bedrock::sqlite3::Connection &)>;
+    bedrock::CallerLocksRef<absl::Status(bedrock::sqlite3::Connection &)>;
 
 // A transaction is committed. A crash of the machine may still undo it.
 class Committed {
