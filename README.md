@@ -103,6 +103,18 @@ sanitizer. With `--config=rtsan` a test fails when a coroutine blocks its thread
 on BuildBuddy, whose key is in your `~/.bazelrc`
 ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on your machine.
 
+Who can push here needs no key: the workflow `.github/workflows/run.yml` runs
+one Bazel command on a pushed branch. Bazel is then on a runner of GitHub's, and
+the builds and tests are on BuildBuddy.
+
+```bash
+gh workflow run run.yml --ref BRANCH -f command='test //...'
+gh run list --workflow=run.yml --branch=BRANCH
+```
+
+With `-f commands='["test //a", "test //b"]'` instead, each command has a job of
+its own, and four of them run at once.
+
 [`instruction_counts_test`](ringwork/instruction_counts_test.cc) holds how many
 instructions the usual uses of a coroutine take, without the kernel's, just
 which system calls they make, how often they have memory from the heap, and how
@@ -159,11 +171,11 @@ merge queue (`.mergify.yml`). When a pull request is reviewed and its checks
 it, and submits its commits by a rebase: each keeps its message, but its id
 changes. So it holds only its own commits, each fit for `main`.
 
-[BuildBuddy](https://www.buildbuddy.io/docs/workflows-config) makes that check
-(`buildbuddy.yaml`) on a saved machine, whose Bazel has read the tree already;
-`main`'s run once a day keeps the machine fresh. A step that fails lets the
-next ones run, and the last step lists those that failed. A pull request from a
-fork gets no key and fails at once.
+[BuildBuddy](https://www.buildbuddy.io/docs/workflows-config) makes the check
+`//:presubmit` (`buildbuddy.yaml`) on a saved machine, whose Bazel has read the
+tree already; `main`'s run once a day keeps the machine fresh. A step that fails
+lets the next ones run, and the last step lists those that failed. A pull
+request from a fork gets no key and fails at once.
 
 One step measures with `bazel coverage //ringwork/...` how many of the lines and
 branches of `ringwork/` the tests run. It fails below
