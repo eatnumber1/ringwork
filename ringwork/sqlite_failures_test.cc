@@ -35,6 +35,7 @@
 #include "ringwork/inbox.h"
 #include "ringwork/io.h"
 #include "ringwork/sqlite.h"
+#include "ringwork/sqlite_commit.h"
 #include "ringwork/status_macros.h"
 #include "ringwork/testonly/failing_calls.h"
 #include "ringwork/testonly/sqlite_raw.h"
@@ -133,6 +134,16 @@ Co<absl::Status> CommitSeveral(std::string path, std::string_view mode,
         [&](Connection &connection) { return Commit(connection, i); });
     done[static_cast<size_t>(i)] = committed.ok();
   }
+  // It writes nothing, so it has to sync the log itself.
+  auto nothing = [](Connection &) { return absl::OkStatus(); };
+  absl::StatusOr<Synced> synced = co_await database->SyncedTransaction(nothing);
+  CO_RETURN_IF_ERROR(co_await UseRaw(*database, [&](Connection &connection) {
+    if (synced.ok()) {
+      EXPECT_THAT(mode, Eq("WAL"));
+      EXPECT_THAT(connection.StorageFailure(), IsOk());
+    }
+    return absl::OkStatus();
+  }));
   co_return co_await database->Close();
 }
 

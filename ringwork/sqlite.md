@@ -36,6 +36,22 @@ co_await db.Raw([&](Connection &connection) { return Find(connection, id); });
 Others may run at any of its queries, so what it calls uses no memory that they
 change.
 
+A transaction alone has a shorter way, whose body is such a function too:
+
+```cpp
+CO_ASSIGN_OR_RETURN(const Synced done,
+                    co_await database->SyncedTransaction(
+                        [&](Connection &db) { return MarkDirty(db, id); }));
+NoteDurable(done, id);
+```
+
+`NoteDurable` changes what the program keeps in memory, and asks for a
+`const Synced &`, so that nobody calls it before the commit. Only a commit makes
+one (`ringwork/sqlite_commit.h`). `Transaction` gives a `Committed`, which a
+power failure may still undo; a `Synced` says that this transaction and all
+before it are on the disk. Both say so until the next `co_await`, and the
+compiler does not check that yet.
+
 SQLite runs unchanged, on [a stack of its own](stack.md). It reaches files and
 locks through [a VFS](https://sqlite.org/vfs.html), and ours
 (`ringwork/sqlite_vfs.h`) asks the ring for each read, write and sync, and

@@ -128,7 +128,9 @@ int SqliteFile::Truncate(off_t size) {
 
 int SqliteFile::Sync(int flags) {
   bool data_only = (flags & SQLITE_SYNC_DATAONLY) != 0;
-  return Code(waits_.Do(SyncOne, sync_, data_only), SQLITE_IOERR_FSYNC);
+  absl::Status synced = waits_.Do(SyncOne, sync_, data_only);
+  if (synced.ok()) ++syncs_;
+  return Code(synced, SQLITE_IOERR_FSYNC);
 }
 
 int SqliteFile::Size(sqlite3_int64 &size) {
@@ -240,6 +242,10 @@ int SqliteFile::Control(int operation, void *absl_nullable argument) {
       *number = any.ok() && *any ? 1 : 0;
       return Code(any.status(), SQLITE_IOERR_LOCK);
     }
+    case kSyncsOfLog:
+      if (!options_.is_log) return SQLITE_NOTFOUND;
+      *size = syncs_;
+      return SQLITE_OK;
     default:
       return SQLITE_NOTFOUND;
   }

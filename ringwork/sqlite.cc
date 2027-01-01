@@ -17,6 +17,8 @@
 #include "bedrock/sqlite.h"
 #include "bedrock/status.h"
 #include "ringwork/co.h"
+#include "ringwork/mutex.h"
+#include "ringwork/sqlite_commit.h"
 #include "ringwork/sqlite_open.h"
 #include "ringwork/sqlite_vfs.h"
 #include "ringwork/sqlite_waits.h"
@@ -123,6 +125,21 @@ SqliteConnection::Open(bedrock::sqlite3::ConnectionFactory factory) {
             });
       }));
   co_return made;
+}
+
+Co<absl::StatusOr<Committed>> SqliteConnection::Transaction(SqliteBody body) {
+  CO_ASSIGN_OR_RETURN(Mutex::Held held, co_await mutex_.Lock());
+  SqliteCalls calls(*stack_, waits_, connection_);
+  co_return co_await calls.Raw(
+      [&](Connection &connection) { return Committed::By(connection, body); });
+}
+
+Co<absl::StatusOr<Synced>> SqliteConnection::SyncedTransaction(
+    SqliteBody body) {
+  CO_ASSIGN_OR_RETURN(Mutex::Held held, co_await mutex_.Lock());
+  SqliteCalls calls(*stack_, waits_, connection_);
+  co_return co_await calls.Raw(
+      [&](Connection &connection) { return Synced::By(connection, body); });
 }
 
 Co<absl::Status> SqliteConnection::Close() {

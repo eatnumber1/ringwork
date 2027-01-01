@@ -22,6 +22,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "absl/base/nullability.h"
@@ -53,6 +55,7 @@
 #include "ringwork/io.h"
 #include "ringwork/pool.h"
 #include "ringwork/ring.h"
+#include "ringwork/sqlite_commit.h"
 #include "ringwork/status_macros.h"
 #include "ringwork/testonly/sqlite_raw.h"
 #include "ringwork/testonly/sqlite_rows.h"
@@ -680,6 +683,120 @@ TEST_F(SqliteTest, OthersRunWhileATransactionIsCommitted) {
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-capturing-lambda-coroutines): as said
+
+// Nobody but a commit makes a token, and nobody keeps one.
+template <typename Token>
+constexpr bool kOnlyMoves =
+    !std::is_default_constructible_v<Token> && !std::is_aggregate_v<Token> &&
+    !std::is_trivially_copyable_v<Token> &&
+    !std::is_copy_constructible_v<Token> && !std::is_copy_assignable_v<Token> &&
+    !std::is_move_assignable_v<Token> && std::is_move_constructible_v<Token> &&
+    !requires { new Token(std::declval<Token>()); };
+static_assert(kOnlyMoves<Committed> && kOnlyMoves<Synced>);
+static_assert(std::is_convertible_v<const Synced &, const Committed &>);
+static_assert(!std::is_constructible_v<Synced, Committed>);
+
+absl::Status InsertOne(Connection &connection) {
+  return connection.Exec("INSERT INTO t VALUES(1, 1)");
+}
+
+// Commits each way, and notes after each whether SQLite knows of a commit that
+// is not synced: a commit that syncs does not tell it, and MakeDurable does.
+Co<absl::Status> CommitEachWay(SqliteConnection &database,
+                               std::vector<bool> &unsynced) {
+  auto note = [&](Connection &connection) -> absl::Status {
+    ASSIGN_OR_RETURN(bool any, connection.CommittedSinceDurable());
+    unsynced.push_back(any);
+    return absl::OkStatus();
+  };
+  auto nothing = [](Connection &) { return absl::OkStatus(); };
+  CO_RETURN_IF_ERROR((co_await database.Transaction(InsertOne)).status());
+  CO_RETURN_IF_ERROR(co_await UseRaw(database, note));
+  CO_RETURN_IF_ERROR((co_await database.SyncedTransaction(nothing)).status());
+  CO_RETURN_IF_ERROR(co_await UseRaw(database, note));
+  CO_RETURN_IF_ERROR((co_await database.SyncedTransaction(InsertOne)).status());
+  CO_RETURN_IF_ERROR(co_await UseRaw(database, note));
+  auto fail = [](Connection &connection) -> absl::Status {
+    RETURN_IF_ERROR(InsertOne(connection));
+    return bedrock::FailedPreconditionErrorBuilder() << "undo it";
+  };
+  EXPECT_THAT((co_await database.Transaction(fail)).status(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT((co_await database.SyncedTransaction(fail)).status(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  CO_RETURN_IF_ERROR(co_await UseRaw(database, [](Connection &connection) {
+    // Together these leave the journal open after a transaction.
+    return connection.ExecScript(
+        "PRAGMA journal_mode=PERSIST; PRAGMA locking_mode=EXCLUSIVE");
+  }));
+  // Without a log, and with a journal that is closed and then open.
+  EXPECT_THAT((co_await database.SyncedTransaction(InsertOne)).status(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  CO_RETURN_IF_ERROR((co_await database.Transaction(InsertOne)).status());
+  EXPECT_THAT((co_await database.SyncedTransaction(InsertOne)).status(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  co_return co_await UseRaw(database, [](Connection &connection) {
+    EXPECT_THAT(Rows(connection, "SELECT a FROM t"),
+                IsOkAndHolds(ElementsAreArray({"1", "1", "1"})));
+    return absl::OkStatus();
+  });
+}
+
+// SQLite syncs nothing for a transaction that writes nothing, though one before
+// it may not be on the disk yet.
+TEST_F(SqliteTest, ASyncedTransactionSyncsWhatIsCommittedBeforeIt) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("tokens")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  std::vector<bool> unsynced;
+  EXPECT_THAT(RunOne(CommitEachWay(*database, unsynced)), IsOk());
+  // The last one's own commit has synced it: no second sync.
+  EXPECT_THAT(unsynced, ElementsAreArray({true, false, true}));
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+Co<absl::Status> InsertOnce(SqliteConnection &database, bool synced) {
+  if (synced) {
+    co_return (co_await database.SyncedTransaction(InsertOne)).status();
+  }
+  co_return (co_await database.Transaction(InsertOne)).status();
+}
+
+// One that waits for its COMMIT is told of it, and one that waits for the
+// connection never begins.
+TEST_F(SqliteTest, ACancelledTransactionSaysWhetherItIsCommitted) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("cancelled")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  Request<absl::Status> first(*ring_, InsertOnce(*database, true));
+  Request<absl::Status> second(*ring_, InsertOnce(*database, true));
+  Request<absl::Status> third(*ring_, InsertOnce(*database, false));
+  first.Start();
+  second.Start();
+  third.Start();
+  ASSERT_THAT(first.result(), Eq(std::nullopt));
+  first.Cancel();
+  second.Cancel();
+  third.Cancel();
+  while (!first.result().has_value() || !second.result().has_value() ||
+         !third.result().has_value()) {
+    ASSERT_THAT(ring_->RunOnce(), IsOk());
+  }
+  EXPECT_THAT(first.result(), Optional(IsOk()));
+  for (const auto &result : {second.result(), third.result()}) {
+    EXPECT_THAT(result,
+                Optional(ResultOf(bedrock::StatusToErrno, Eq(ECANCELED))));
+  }
+  EXPECT_THAT(RunOne(UseRaw(*database,
+                            [](Connection &connection) {
+                              EXPECT_THAT(
+                                  Rows(connection, "SELECT a FROM t"),
+                                  IsOkAndHolds(ElementsAreArray({"1"})));
+                              return absl::OkStatus();
+                            })),
+              IsOk());
+  EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
 
 // The files of the database `path`, with the permissions and the size of each.
 std::vector<std::string> FilesOf(const std::string &path) {

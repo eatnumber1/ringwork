@@ -1470,4 +1470,138 @@ proof(
     deps = _MUTEX_DEPS,
 )
 
+_SQLITE_COMMIT_REPLACED = [
+    "_ZN7bedrock7sqlite310Connection11MakeDurableEv",
+    "_ZN7bedrock7sqlite310Connection11TransactionEN4absl12lts_20260817" +
+    "11FunctionRefIFNS3_6StatusEvEEENS0_10DurabilityE",
+    "_ZNK7bedrock7sqlite310Connection3GetEv",
+    "sqlite3_file_control",
+]
+
+_SQLITE_COMMIT_DEPS = [
+    ":commit_steps",
+    "//ringwork:sqlite_commit",
+    "@absl//absl/status",
+    "@absl//absl/status:statusor",
+    "@bedrock//bedrock:sqlite",
+    "@bedrock//bedrock:status",
+    "@googletest//:gtest",
+]
+
+cc_library(
+    name = "commit_steps",
+    hdrs = ["commit_steps.h"],
+)
+
+cc_library(
+    name = "sqlite_commit_stubs",
+    srcs = ["proof_only/sqlite_commit_stubs.cc"],
+    tags = ["manual"],
+    deps = [
+        ":commit_steps",
+        "//ringwork:sqlite_file",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@bedrock//bedrock:sqlite",
+        "@bedrock//bedrock:status",
+        "@bedrock//bedrock/proof:proved_test",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_test(
+    name = "sqlite_commit_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["sqlite_commit_test.cc"],
+    deps = _SQLITE_COMMIT_DEPS + [
+        ":committed_proof_named",
+        ":synced_proof_named",
+        "@bedrock//bedrock/proof:proved_test",
+        "@bedrock//bedrock/proof:proved_test_native",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The name, the test, what it reaches sometimes, and mistakes that it finds.
+[
+    proof(
+        name = name,
+        errnos = True,
+        plants = [
+            planted(
+                name = plant,
+                src = "//ringwork:sqlite_commit.cc",
+                check = check,
+                library = "//ringwork:sqlite_commit",
+                new = new,
+                old = old,
+            )
+            for plant, check, old, new in plants
+        ],
+        replaced = _SQLITE_COMMIT_REPLACED,
+        sometimes = sometimes,
+        source = "sqlite_commit_test.cc",
+        strategy = "split-dfs",
+        stubs = [":sqlite_commit_stubs"],
+        test = "SqliteCommitProofTest." + test,
+        deps = _SQLITE_COMMIT_DEPS,
+    )
+    for name, test, sometimes, plants in [
+        (
+            "committed_proof",
+            "ACommittedIsOfACommit",
+            [
+                "given",
+                "!given",
+            ],
+            [(
+                "committed_after_a_failure",
+                "given == !g_commit_steps.failed",
+                "RETURN_IF_ERROR(connection.Transaction([&] " +
+                "{ return body(connection); }));",
+                "connection.Transaction([&] " +
+                "{ return body(connection); }).IgnoreError();",
+            )],
+        ),
+        (
+            "synced_proof",
+            "ASyncedIsOfWhatIsOnTheDisk",
+            [
+                "given && g_commit_steps.wrote",
+                "given && g_commit_steps.made_durable",
+                "!given && g_commit_steps.committed",
+            ],
+            [
+                (
+                    "trusts_an_empty_commit",
+                    "!given || g_commit_steps.all_synced",
+                    "if (!log.HasSynced(connection)) " +
+                    "RETURN_IF_ERROR(connection.MakeDurable());",
+                    "static_cast<void>(log.HasSynced(connection));",
+                ),
+                (
+                    "syncs_twice",
+                    "!g_commit_steps.made_durable || !g_commit_steps.wrote",
+                    "if (!log.HasSynced(connection)) ",
+                    "static_cast<void>(log.HasSynced(connection));",
+                ),
+                (
+                    "commits_without_a_sync",
+                    "!g_commit_steps.made_durable || !g_commit_steps.wrote",
+                    "Durability::kSync",
+                    "Durability::kNormal",
+                ),
+                (
+                    "looks_for_the_log_too_late",
+                    "g_commit_steps.has_log || !g_commit_steps.committed",
+                    "RETURN_IF_ERROR(log.Begin(connection));",
+                    "log.Begin(connection).IgnoreError();",
+                ),
+            ],
+        ),
+    ]
+]
+
 style_findings_here()
