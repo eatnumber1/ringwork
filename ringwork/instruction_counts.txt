@@ -20,7 +20,7 @@ op/event:allocations 200
 op/ring_read 90910
 op/ring_read:allocations 100
 op/ring_read:io_uring_enter 100
-op/poll_ring_read 274410
+op/poll_ring_read 271110
 op/poll_ring_read:allocations 600
 op/poll_ring_read:fcntl 100
 op/poll_ring_read:poll 100
@@ -153,8 +153,8 @@ fn/poll_ring_read	11800	bedrock::syscalls::poll(std::__1::span<bedrock::syscalls
 fn/poll_ring_read	10700	co::syscalls::read(bedrock::FileDescriptor const&, void*, unsigned long) [clone .resume]
 fn/poll_ring_read	8400	std::__1::deque<bedrock::BorrowedFd, std::__1::allocator<bedrock::BorrowedFd> >::~deque[abi:nqn230108]()
 fn/poll_ring_read	8100	std::__1::deque<bedrock::BorrowedFd, std::__1::allocator<bedrock::BorrowedFd> >::__add_back_capacity[abi:nqn230108]()
-fn/poll_ring_read	8000	__memcpy_avx_unaligned_erms
-fn/poll_ring_read	7500	bedrock::syscalls::statx(bedrock::DirFd, std::__1::basic_string_view<char, std::__1::char_traits<char> >, int, unsigned int)
+fn/poll_ring_read	5100	__memcpy_avx_unaligned_erms
+fn/poll_ring_read	7100	bedrock::syscalls::statx(bedrock::DirFd, std::__1::basic_string_view<char, std::__1::char_traits<char> >, int, unsigned int)
 fn/poll_ring_read	7300	std::__1::vector<bedrock::syscalls::PollEntry, std::__1::allocator<bedrock::syscalls::PollEntry> >::emplace_back[abi:nqn230108]<bedrock::syscalls::PollEntry>(bedrock::syscalls::PollEntry&&)::{lambda()...
 fn/poll_ring_read	6100	co::PollRing::RunOnce()
 fn/poll_ring_read	6000	operator new(unsigned long)
