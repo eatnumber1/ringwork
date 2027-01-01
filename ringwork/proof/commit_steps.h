@@ -12,14 +12,18 @@ struct CommitSteps {
   bool has_log = false;
   bool all_synced = false;
 
+  // Of the connection: whether it is in a transaction of somebody else's, or in
+  // one whose rollback has failed.
+  bool is_nested = false;
+  bool is_left_over = false;
+
   // Of the transaction.
   bool in_transaction = false;
   bool committed = false;
   bool wrote = false;
   int bodies = 0;
-  // Whether anything has failed, and whether MakeDurable was called.
+  // Whether anything has failed.
   bool failed = false;
-  bool made_durable = false;
 };
 inline CommitSteps g_commit_steps;
 

@@ -1475,11 +1475,12 @@ proof(
 )
 
 _SQLITE_COMMIT_REPLACED = [
-    "_ZN7bedrock7sqlite310Connection11MakeDurableEv",
+    "_ZN2co6HasLogERN7bedrock7sqlite310ConnectionE",
     "_ZN7bedrock7sqlite310Connection11TransactionEN4absl12lts_20260817" +
     "11FunctionRefIFNS3_6StatusEvEEENS0_10DurabilityE",
-    "_ZNK7bedrock7sqlite310Connection3GetEv",
-    "sqlite3_file_control",
+    "_ZN7bedrock7sqlite310Connection4ExecENSt3__117basic_string_viewIcNS2_" +
+    "11char_traitsIcEEEE",
+    "_ZNK7bedrock7sqlite310Connection13InTransactionEv",
 ]
 
 _SQLITE_COMMIT_DEPS = [
@@ -1503,14 +1504,14 @@ cc_library(
     tags = ["manual"],
     deps = [
         ":commit_steps",
-        "//ringwork:sqlite_file",
+        "//ringwork:sqlite_has_log",
         "@absl//absl/base:nullability",
         "@absl//absl/functional:function_ref",
         "@absl//absl/status",
+        "@absl//absl/status:statusor",
         "@bedrock//bedrock:sqlite",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock/proof:proved_test",
-        "@sqlite//:sqlite3",
     ],
 )
 
@@ -1560,48 +1561,55 @@ cc_test(
                 "given",
                 "!given",
             ],
-            [(
-                "committed_after_a_failure",
-                "given == !g_commit_steps.failed",
-                "RETURN_IF_ERROR(connection.Transaction([&] " +
-                "{ return body(connection); }));",
-                "connection.Transaction([&] " +
-                "{ return body(connection); }).IgnoreError();",
-            )],
+            [
+                (
+                    "committed_after_a_failure",
+                    "given == (!g_commit_steps.is_nested && " +
+                    "!g_commit_steps.failed)",
+                    "RETURN_IF_ERROR(connection.Transaction([&] " +
+                    "{ return body(connection); }));",
+                    "connection.Transaction([&] " +
+                    "{ return body(connection); }).IgnoreError();",
+                ),
+                (
+                    "commits_inside_of_another",
+                    "given == (!g_commit_steps.is_nested && " +
+                    "!g_commit_steps.failed)",
+                    "bedrock::FailedPreconditionErrorBuilder()\n         " +
+                    "<< \"a transaction inside of another one is not " +
+                    "committed at its end\"",
+                    "absl::OkStatus()",
+                ),
+                (
+                    "leaves_a_failed_rollback",
+                    "given == (!g_commit_steps.is_nested && " +
+                    "!g_commit_steps.failed)",
+                    "RETURN_IF_ERROR(connection.Exec(\"SELECT 1\"));",
+                    "",
+                ),
+            ],
         ),
         (
             "synced_proof",
             "ASyncedIsOfWhatIsOnTheDisk",
             [
                 "given && g_commit_steps.wrote",
-                "given && g_commit_steps.made_durable",
+                "given && !g_commit_steps.wrote",
                 "!given && g_commit_steps.committed",
             ],
             [
                 (
-                    "trusts_an_empty_commit",
-                    "!given || g_commit_steps.all_synced",
-                    "if (!log.HasSynced(connection)) " +
-                    "RETURN_IF_ERROR(connection.MakeDurable());",
-                    "static_cast<void>(log.HasSynced(connection));",
-                ),
-                (
-                    "syncs_twice",
-                    "!g_commit_steps.made_durable || !g_commit_steps.wrote",
-                    "if (!log.HasSynced(connection)) ",
-                    "static_cast<void>(log.HasSynced(connection));",
-                ),
-                (
                     "commits_without_a_sync",
-                    "!g_commit_steps.made_durable || !g_commit_steps.wrote",
+                    "!given || g_commit_steps.all_synced",
                     "Durability::kSync",
                     "Durability::kNormal",
                 ),
                 (
-                    "looks_for_the_log_too_late",
-                    "g_commit_steps.has_log || !g_commit_steps.committed",
-                    "RETURN_IF_ERROR(log.Begin(connection));",
-                    "log.Begin(connection).IgnoreError();",
+                    "trusts_a_journal",
+                    "given == (g_commit_steps.has_log && " +
+                    "!g_commit_steps.is_nested && !g_commit_steps.failed)",
+                    "if (has_log) return",
+                    "if (has_log || true) return",
                 ),
             ],
         ),

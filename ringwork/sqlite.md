@@ -49,8 +49,12 @@ NoteDurable(done, id);
 `const Synced &`, so that nobody calls it before the commit. Only a commit makes
 one (`ringwork/sqlite_commit.h`). `Transaction` gives a `Committed`, which a
 power failure may still undo; a `Synced` says that this transaction and all
-before it are on the disk. Both say so until the next `co_await`, and the
-compiler does not check that yet.
+before it are on the disk. Both say so until the next `co_await`, and a lint of
+bedrock (`bedrock-ends-at-pause`) refuses one that lives longer.
+
+`co::BlockingSqliteConnection` (`ringwork/blocking_sqlite.h`) has the same two
+on any `Connection` of bedrock's, with any VFS, and blocks the thread meanwhile.
+It is for a database whose transactions are too short to be worth a stack.
 
 SQLite runs unchanged, on [a stack of its own](stack.md). It reaches files and
 locks through [a VFS](https://sqlite.org/vfs.html), and ours
