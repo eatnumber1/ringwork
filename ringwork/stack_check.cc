@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "ringwork/stack_check.h"
 
-#include <cstddef>
 #include <cstdint>
-#include <memory>
 
+#include "absl/base/no_destructor.h"
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
-#include "absl/status/status_macros.h"
 #include "bedrock/status.h"
 #include "ringwork/co.h"
-#include "ringwork/stack.h"
 #include "ringwork/stack_switch.h"
+#include "ringwork/stack_wait.h"
 
 #ifndef __x86_64__
 #error "KeepsRegisters is written for x86-64 alone"
@@ -89,8 +87,6 @@ co_keeps_registers:
 
 namespace {
 
-// More than the few frames of the check, also in a sanitizer's build.
-constexpr size_t kBytes = size_t{64} * 1024;
 // Chosen: two that differ in every byte.
 constexpr uint64_t kThreadMark = 0x1122334455667788;
 // Chosen: the other one.
@@ -125,12 +121,10 @@ void Call(Sides &sides) {
 
 }  // namespace
 
-absl::Status CheckStackSwitch() {
-  ASSIGN_OR_RETURN(std::unique_ptr<StackSwitch> stack,
-                   StackSwitch::Make(kBytes));
-  Sides sides = {.stack = *stack};
+absl::Status CheckStackSwitch(StackSwitch &stack) {
+  Sides sides = {.stack = stack};
   auto call = [&] { Call(sides); };
-  stack->Begin(call);
+  stack.Begin(call);
   // The first way in comes back from the call's wait, and the second from its
   // end.
   uint64_t first =
@@ -144,6 +138,12 @@ absl::Status CheckStackSwitch() {
   return bedrock::InternalErrorBuilder()
          << "This glibc's longjmp does not switch between stacks as co::Stack "
             "needs";
+}
+
+absl::Status CheckStackSwitchOnce(StackSwitch &stack) {
+  static const absl::NoDestructor<absl::Status> kResult(
+      CheckStackSwitch(stack));
+  return *kResult;
 }
 
 }  // namespace co

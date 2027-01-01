@@ -6,9 +6,11 @@
 #include <span>
 
 #include "absl/base/nullability.h"
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/proof/proved_test.h"
 #include "ringwork/proof/stack_steps.h"
+#include "ringwork/stack_check.h"
 #include "ringwork/stack_switch.h"
 
 namespace co {
@@ -41,6 +43,11 @@ absl::StatusOr<absl_nonnull std::unique_ptr<StackSwitch>> StackSwitch::Make(
   g_waiting_position = &made->inside_;
   g_in_call = false;
   return made;
+}
+
+// stack_check_test.cc has the check, and a proof has no registers.
+absl::Status CheckStackSwitchOnce(StackSwitch & /*stack*/) {
+  return absl::OkStatus();
 }
 
 StackSwitch::~StackSwitch() {

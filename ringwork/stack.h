@@ -14,23 +14,9 @@
 #include "absl/status/statusor.h"
 #include "ringwork/co.h"
 #include "ringwork/stack_switch.h"
+#include "ringwork/stack_wait.h"
 
 namespace co {
-
-// What the coroutine of Stack::Run awaits for the call.
-class StackWait {
- public:
-  // It has no error to give: the call sees what came of the wait.
-  struct Done {};
-
-  StackWait() = default;
-  StackWait(const StackWait &) = delete;
-  StackWait &operator=(const StackWait &) = delete;
-  StackWait(StackWait &&) = delete;
-  StackWait &operator=(StackWait &&) = delete;
-  virtual ~StackWait();
-  virtual Co<Done> Do() = 0;
-};
 
 // A stack of its own for a call that waits in the middle, such as one into a C
 // library that calls back for its reads (ringwork/stack.md has an example):
@@ -48,6 +34,10 @@ class Stack {
   // use ends the program: a deeper call does not write over what is there. A
   // larger frame can step over those: a library that has such is to be built
   // with -fstack-clash-protection.
+
+  // The program's first one also tries whether its glibc can switch between
+  // stacks (stack_check.h). If not, this one and each later one is Internal. So
+  // a program that makes its stacks as it starts learns of it then.
   static absl::StatusOr<absl_nonnull std::unique_ptr<Stack>> Make(size_t bytes);
   Stack(const Stack &) = delete;
   Stack &operator=(const Stack &) = delete;

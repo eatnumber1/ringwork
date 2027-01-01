@@ -26,6 +26,7 @@
 #include "ringwork/co.h"
 #include "ringwork/io.h"
 #include "ringwork/proof/stack_steps.h"
+#include "ringwork/stack_wait.h"
 
 namespace co {
 namespace {

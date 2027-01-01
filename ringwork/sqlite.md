@@ -56,8 +56,7 @@ SQLite runs unchanged, on [a stack of its own](stack.md). It reaches files and
 locks through [a VFS](https://sqlite.org/vfs.html), and ours
 (`ringwork/sqlite_vfs.h`) asks the ring for each read, write and sync, and
 awaits the locks of other connections. Nothing runs twice, and a `COMMIT` ends
-when SQLite says that it has. The program calls `co::CheckStackSwitch()` as it
-starts ([why](stack.md)).
+when SQLite says that it has.
 
 Any SQL and any journal mode works, and other programs may use the database at
 the same time. As bedrock's library does, `Open` puts a file in WAL mode; for
