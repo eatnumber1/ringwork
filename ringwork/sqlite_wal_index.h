@@ -21,7 +21,9 @@ namespace co {
 // File"). The methods are those of sqlite3_io_methods, and give SQLite's codes.
 //
 // Everybody maps the file, so a look at a page that the kernel has taken away
-// blocks the thread, as in any memory of a program.
+// blocks the thread, as in any memory of a program. So may the first write to a
+// page after the kernel has written it to the disk, which it does some 30 s
+// after a change.
 class SqliteWalIndex {
  public:
   // `path` is the database's. It has a parameter readonly_shm if `only_read`.

@@ -7,6 +7,8 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 #include <string_view>
@@ -84,21 +86,29 @@ int SqliteWalIndex::MapFile(size_t regions, size_t size) {
     }
     regions_.push_back(
         bedrock::SpanOf(static_cast<std::byte *>(*memory), size));
+    // The page faults of the first uses, here in the pool: at a write ext4
+    // waits for its journal, and so for the disk.
+    bedrock::LogIfFailed(
+        bedrock::syscalls::madvise(
+            bedrock::SpanOf(static_cast<char *>(*memory), size),
+            only_read_ ? MADV_POPULATE_READ : MADV_POPULATE_WRITE),
+        "the first uses of the index of a log may wait for the disk");
   }
   return SQLITE_OK;
 }
 
-// Writes to each new page, so that a full disk is an error here, and not a
-// SIGBUS where SQLite writes to the memory.
+// Writes each new byte, so that a full disk is an error here, and not a SIGBUS
+// where SQLite writes to the memory. It leaves no gap: ext4 fills one with
+// zeros that the next fsync of any file takes to the disk, and then each page's
+// next use waits for the journal.
 absl::Status SqliteWalIndex::Extend(size_t from, size_t to) {
-  constexpr size_t kPage =
-      4096;  // The smallest that a file system takes room by.
-  constexpr std::byte kZero = {};
-  for (size_t page = from / kPage; page < to / kPage; ++page) {
-    RETURN_IF_ERROR(
-        bedrock::syscalls::pwrite(file_, &kZero, 1,
-                                  static_cast<off_t>(((page + 1) * kPage) - 1))
-            .status());
+  constexpr std::array<std::byte, 4096> kZeros = {};
+  while (from < to) {
+    ASSIGN_OR_RETURN(size_t written, bedrock::syscalls::pwrite(
+                                         file_, kZeros.data(),
+                                         std::min(kZeros.size(), to - from),
+                                         static_cast<off_t>(from)));
+    from += written;
   }
   return absl::OkStatus();
 }
