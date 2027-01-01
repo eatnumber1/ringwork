@@ -1,16 +1,17 @@
 # bedrock's patches of SQLite
 
 SQLite itself comes from Bazel's registry. These are copies of the patches that
-[bedrock](https://github.com/eatnumber1/bedrock/blob/be3d815bac4b3294b0b0cb6451dbe52146ff824f/third_party/sqlite/README.md)
+[bedrock](https://github.com/eatnumber1/bedrock/blob/72b71b6eb8ef79fb5131b71e5ff27a1c82a6c5e3/third_party/sqlite/README.md)
 has for it, whose README says what each does. Bazel takes patches from the root
-project alone, so that bedrock's own do not count here.
-`bedrock::sqlite3::OneProgramDatabase` does not compile without them.
+project alone, so that bedrock's own do not count here. ringwork's own VFS needs
+them, as its connections share the index of the log between threads, and does not
+compile without them.
 
-A project that depends on ringwork needs copies of its own, if it uses that.
+A project that depends on ringwork needs copies of its own.
 
 ## Pin
 
-- Version: bedrock be3d815, for SQLite 3.53.4.
+- Version: bedrock 72b71b6, for SQLite 3.53.4.
 - URL: `https://github.com/eatnumber1/bedrock`, `third_party/sqlite/`.
 - Obtained: copied from a checkout of that commit, 2027-01-01.
 
@@ -25,5 +26,5 @@ A project that depends on ringwork needs copies of its own, if it uses that.
 
 When bedrock's commit in `MODULE.bazel` moves and its `third_party/sqlite/` has
 changed, copy the `.patch` files again, name each in the
-`single_version_override` of `MODULE.bazel`, and correct the section above. No
-check sees a copy that is older than bedrock's.
+`single_version_override` of `MODULE.bazel`, and correct the section above.
+`patch_copies_test` fails while a copy is not bedrock's.

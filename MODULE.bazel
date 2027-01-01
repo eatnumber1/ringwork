@@ -16,14 +16,14 @@ bazel_dep(name = "sqlite3", version = "3.53.4", repo_name = "sqlite")
 # to write this override too: Bazel reads only the root module's.
 git_override(
     module_name = "bedrock",
-    commit = "be3d815bac4b3294b0b0cb6451dbe52146ff824f",
+    commit = "72b71b6eb8ef79fb5131b71e5ff27a1c82a6c5e3",
     remote = "https://github.com/eatnumber1/bedrock.git",
 )
 
 # bedrock's patches of SQLite, copies of its third_party/sqlite, whose README
-# says what they do: OneProgramDatabase does not compile without them. They move
-# along with bedrock's commit above. A project that depends on this one needs
-# copies of its own: Bazel reads only the root module's.
+# says what they do. They move along with bedrock's commit above
+# (//third_party/sqlite:patch_copies_test). A project that depends on this one
+# needs copies of its own: Bazel reads only the root module's.
 single_version_override(
     module_name = "sqlite3",
     patch_strip = 1,

@@ -46,7 +46,6 @@
 #include "bedrock/fd.h"
 #include "bedrock/span_of.h"
 #include "bedrock/sqlite.h"
-#include "bedrock/sqlite_one_program.h"
 #include "bedrock/status.h"
 #include "bedrock/subprocess.h"
 #include "bedrock/syscalls.h"
@@ -75,7 +74,6 @@ using ::absl_testing::StatusIs;
 using ::bedrock::sqlite3::Connection;
 using ::bedrock::sqlite3::ConnectionFactory;
 using ::bedrock::sqlite3::Durability;
-using ::bedrock::sqlite3::OneProgramDatabase;
 using ::testing::Contains;
 using ::testing::Each;
 using ::testing::ElementsAreArray;
@@ -857,9 +855,8 @@ TEST_F(SqliteTest, ATransactionInsideOfAnotherIsRefused) {
 // A transaction that SQLite could not roll back is no other one: the next
 // transaction rolls it back first.
 TEST_F(SqliteTest, ATransactionFollowsOneThatCouldNotBeRolledBack) {
-  ASSERT_OK_AND_ASSIGN(std::unique_ptr<OneProgramDatabase> file,
-                       OneProgramDatabase::Make({.path = Path("left")}));
-  ASSERT_OK_AND_ASSIGN(Connection connection, file->Connect());
+  ASSERT_OK_AND_ASSIGN(Connection connection,
+                       ConnectionFactory{.path = Path("left")}.Open());
   ASSERT_THAT(connection.Exec("CREATE TABLE t(a, b)"), IsOk());
   BlockingSqliteConnection database(connection);
   int length = sqlite3_limit(connection.Get(), SQLITE_LIMIT_SQL_LENGTH, -1);
