@@ -171,11 +171,10 @@ merge queue (`.mergify.yml`). When a pull request is reviewed and its checks
 it, and submits its commits by a rebase: each keeps its message, but its id
 changes. So it holds only its own commits, each fit for `main`.
 
-[BuildBuddy](https://www.buildbuddy.io/docs/workflows-config) makes the check
-`//:presubmit` (`buildbuddy.yaml`) on a saved machine, whose Bazel has read the
-tree already; `main`'s run once a day keeps the machine fresh. A step that fails
-lets the next ones run, and the last step lists those that failed. A pull
-request from a fork gets no key and fails at once.
+Each check is a job on a runner of GitHub's (`.github/workflows`), with its
+builds and tests on BuildBuddy. A step of `//:presubmit` that fails lets the
+next ones run, and the last step lists those that failed. A pull request from a
+fork gets no key and fails at once.
 
 One step measures with `bazel coverage //ringwork/...` how many of the lines and
 branches of `ringwork/` the tests run. It fails below

@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-      # The commits as the queue will submit them (buildbuddy.yaml).
+      # The commits as the queue will submit them (presubmit.yml).
       - run: git -c user.name=ci -c user.email=ci@localhost rebase --keep-base --no-fork-point origin/main
       - run: git diff --exit-code --stat "$HEAD_SHA" HEAD
         env:

@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# The check `//:presubmit`: all the tests, the checks of the tree and those of
+# the commits. Mergify's queue and the ruleset of main ask for it (README.md,
+# "Submitting a change"). The builds and tests are on BuildBuddy's executors.
+#
+# A step that starts Bazel notes its failure and lets the next ones run, so that
+# one run tells everything there is to mend; the last step lists those that
+# failed, and fails if any did.
+#
+# A change of the base alone starts nothing. GitHub calls it `edited`, as it
+# calls a change of the text, which would then cancel the run. So change the base
+# to main first and push then, or else close the pull request and reopen it.
+#
+# Never `pull_request_target`, which would give the key to a fork's code.
+name: presubmit
+
+on:
+  pull_request:
+    branches: [main]
+
+# A push ends the run for the commits before it.
+concurrency:
+  group: presubmit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  presubmit:
+    # No `if:` here: GitHub counts a job that is skipped as passed.
+    name: //:presubmit
+    runs-on: ubuntu-24.04
+    # Only to end a hang. It is the most that GitHub allows.
+    timeout-minutes: 360
+    steps:
+      # A pull request from a fork gets no key, so it fails here at once. The
+      # key goes into ~/.bazelrc, where buildbuddy.bazelrc looks for it. 200
+      # jobs: the 64 of --config=remote are for a machine that people share.
+      - run: printf '%s\n' "common:remote --remote_header=x-buildbuddy-api-key=${KEY:?this is a fork; to submit it, push its commits to a branch of this repository}" "common:remote --bes_header=x-buildbuddy-api-key=$KEY" "common --config=remote --jobs=200 --noshow_progress --color=no --curses=no" >"$HOME/.bazelrc"
+        env:
+          KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      # The pull request's own commits, not GitHub's merge of them with main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      # Ubuntu's AppArmor gives a user namespace no rights. What runs on this
+      # machine and not on BuildBuddy needs one that has them.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The queue submits by a rebase, which leaves merge commits out, and with
+      # them whatever they changed: a conflict that one resolved, say. On the
+      # queue's own pull requests this makes the rebase that will be submitted.
+      - run: git -c user.name=ci -c user.email=ci@localhost rebase --keep-base --no-fork-point origin/main
+      - run: git diff --exit-code --stat "$HEAD_SHA" HEAD
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - run: bazel test --keep_going //... || echo "FAILED tests" | tee -a /tmp/failed
+      # The address and undefined-behaviour sanitizers, and the thread sanitizer.
+      - run: bazel test --keep_going --config=sanitize //... || echo "FAILED tests sanitize" | tee -a /tmp/failed
+      - run: bazel test --keep_going --config=tsan //... || echo "FAILED tests tsan" | tee -a /tmp/failed
+      # No coroutine may block its thread.
+      - run: bazel test --keep_going --config=rtsan //... || echo "FAILED tests rtsan" | tee -a /tmp/failed
+      # Every file against the shared rules.
+      - run: bazel run @bedrock//checks:tree_checks || echo "FAILED tree_checks" | tee -a /tmp/failed
+      # The commits as the queue will submit them.
+      - run: bazel run @bedrock//commits:commit_subjects -- origin/main..HEAD || echo "FAILED commit_subjects" | tee -a /tmp/failed
+      - run: bazel run @bedrock//weakens:weakens_tool -- --base=origin/main --last=HEAD --config=weakens.conf || echo "FAILED weakens_tool" | tee -a /tmp/failed
+      - run: bazel run @bedrock//grows:grows_tool -- --first="$(git rev-list --reverse origin/main..HEAD | head -1)" --last="$(git rev-parse HEAD)" || echo "FAILED grows_tool" | tee -a /tmp/failed
+      # How much of the library the tests run, which must not fall below
+      # ringwork/coverage_floor.txt.
+      - run: bazel coverage --keep_going //ringwork/... || echo "FAILED coverage" | tee -a /tmp/failed
+      - run: git show origin/main:ringwork/coverage_floor.txt >/tmp/old_floor && git ls-files >/tmp/sources
+      - run: bazel run @bedrock//tools/coverage:coverage_floor -- "$(bazel info output_path)/_coverage/_coverage_report.dat" "$PWD/ringwork/coverage_floor.txt" /tmp/old_floor /tmp/sources || echo "FAILED coverage_floor" | tee -a /tmp/failed
+      # And each line and branch that the commits add or change.
+      - run: bazel run @bedrock//tools/coverage:diff_coverage -- --base=origin/main --lcov="$(bazel info output_path)/_coverage/_coverage_report.dat" --prefix=ringwork/ --namespace=co --floor=ringwork/coverage_floor.txt --exemptions=ringwork/coverage_exempt_lines.md || echo "FAILED diff_coverage" | tee -a /tmp/failed
+      - run: if [[ -e /tmp/failed ]]; then cat /tmp/failed; exit 1; fi
