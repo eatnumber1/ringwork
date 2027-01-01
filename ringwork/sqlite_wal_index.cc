@@ -41,6 +41,7 @@ int SqliteWalIndex::Map(size_t region, size_t size, bool extend,
                         volatile void *absl_nullable &mapped) {
   // SQLite asks for each region once.
   int code = waits_.Elsewhere([&] { return MapMore(region, size, extend); });
+  // The region stays mapped until Unmap, whatever regions_ does.
   mapped = region < regions_.size() ? regions_[region].data() : nullptr;
   if (code == SQLITE_OK && only_read_) return SQLITE_READONLY;
   return code;
