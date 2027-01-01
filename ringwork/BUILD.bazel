@@ -17,6 +17,7 @@ exports_files(
         "held_operations.cc",
         "io.cc",
         "pool_lists.cc",
+        "sqlite_commit.cc",
         "sqlite_lock.cc",
         "sqlite_wal_locks.cc",
         "stack.cc",
@@ -1004,6 +1005,24 @@ cc_library(
 )
 
 cc_library(
+    name = "sqlite_commit",
+    srcs = ["sqlite_commit.cc"],
+    hdrs = ["sqlite_commit.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sqlite_file",
+        "@absl//absl/base:nullability",
+        "@absl//absl/functional:function_ref",
+        "@absl//absl/status",
+        "@absl//absl/status:status_macros",
+        "@absl//absl/status:statusor",
+        "@bedrock//bedrock:sqlite",
+        "@bedrock//bedrock:status",
+        "@sqlite//:sqlite3",
+    ],
+)
+
+cc_library(
     name = "sqlite",
     srcs = ["sqlite.cc"],
     hdrs = ["sqlite.h"],
@@ -1011,6 +1030,7 @@ cc_library(
     deps = [
         ":co",
         ":mutex",
+        ":sqlite_commit",
         ":sqlite_open",
         ":sqlite_vfs",
         ":sqlite_waits",
@@ -1046,6 +1066,7 @@ cc_test(
         ":pool",
         ":ring",
         ":sqlite",
+        ":sqlite_commit",
         ":status_macros",
         "//ringwork/testonly:sqlite_raw",
         "//ringwork/testonly:sqlite_rows",
@@ -1085,6 +1106,7 @@ wrapped_cc_test(
         ":inbox",
         ":io",
         ":sqlite",
+        ":sqlite_commit",
         ":status_macros",
         "//ringwork/testonly:failing_calls",
         "//ringwork/testonly:sqlite_raw",

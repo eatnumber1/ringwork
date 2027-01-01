@@ -16,6 +16,7 @@
 #include "bedrock/sqlite.h"
 #include "ringwork/co.h"
 #include "ringwork/mutex.h"
+#include "ringwork/sqlite_commit.h"
 #include "ringwork/sqlite_vfs.h"
 #include "ringwork/sqlite_waits.h"
 #include "ringwork/stack.h"
@@ -190,6 +191,13 @@ class SqliteConnection {
     CO_ASSIGN_OR_RETURN(Mutex::Held held, co_await mutex_.Lock());
     co_return co_await Shielded(UseAlone(body));
   }
+
+  // A Use of one transaction, whose `body(Connection &)` is no coroutine. The
+  // result says that it is committed, until the next co_await (sqlite.md has an
+  // example). After an error nothing of it is there, but a crash may bring it
+  // back if the disk failed.
+  Co<absl::StatusOr<Committed>> Transaction(SqliteBody body);
+  Co<absl::StatusOr<Synced>> SyncedTransaction(SqliteBody body);
 
   // Connection::Close.
   Co<absl::Status> Close();
