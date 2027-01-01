@@ -16,8 +16,23 @@ bazel_dep(name = "sqlite3", version = "3.53.4", repo_name = "sqlite")
 # to write this override too: Bazel reads only the root module's.
 git_override(
     module_name = "bedrock",
-    commit = "57cffc8a6171dd4f0d7421ebe66c75149eb8de23",
+    commit = "be3d815bac4b3294b0b0cb6451dbe52146ff824f",
     remote = "https://github.com/eatnumber1/bedrock.git",
+)
+
+# bedrock's patches of SQLite, copies of its third_party/sqlite, whose README
+# says what they do: OneProgramDatabase does not compile without them. They move
+# along with bedrock's commit above. A project that depends on this one needs
+# copies of its own: Bazel reads only the root module's.
+single_version_override(
+    module_name = "sqlite3",
+    patch_strip = 1,
+    patches = [
+        "//third_party/sqlite:0001-atomic-accesses.patch",
+        "//third_party/sqlite:0002-list-the-pages-under-the-lock.patch",
+        "//third_party/sqlite:0003-copy-the-header-by-words.patch",
+        "//third_party/sqlite:0004-number-each-header-write.patch",
+    ],
 )
 
 # The compiler. Without these lines Bazel takes the machine's, without a word.
