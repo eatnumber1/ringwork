@@ -1346,6 +1346,7 @@ _MUTEX_DEPS = [
     "//ringwork:status_macros",
     "@absl//absl/status",
     "@absl//absl/status:statusor",
+    "@bedrock//bedrock:status",
     "@googletest//:gtest",
 ]
 
@@ -1375,6 +1376,7 @@ cc_test(
     timeout = "short",
     srcs = ["mutex_test.cc"],
     deps = _MUTEX_DEPS + [
+        ":mutex_cancelled_proof_named",
         ":mutex_lock_proof_named",
         ":mutex_proof_named",
         "@bedrock//bedrock/proof:proved_test",
@@ -1428,6 +1430,31 @@ proof(
         ":one_thread_mutex_stub",
     ],
     test = "MutexTest.OneAtATimeHasItInTheOrderInWhichTheyAsked",
+    deps = _MUTEX_DEPS,
+)
+
+proof(
+    name = "mutex_cancelled_proof",
+    errnos = True,
+    plants = [
+        planted(
+            name = "got_though_cancelled",
+            src = "//ringwork:mutex.cc",
+            check = "bedrock::StatusToErrno(result->status()) == ECANCELED",
+            library = "//ringwork:mutex",
+            new = "false",
+            old = "co_await IsCancelled()",
+        ),
+    ],
+    replaced = _MUTEX_REPLACED,
+    sometimes = ["held"],
+    source = "mutex_test.cc",
+    strategy = "split-dfs",
+    stubs = [
+        ":no_state_stub",
+        ":one_thread_mutex_stub",
+    ],
+    test = "MutexTest.OneThatIsCancelledAlreadyDoesNotGetIt",
     deps = _MUTEX_DEPS,
 )
 

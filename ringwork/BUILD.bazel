@@ -831,6 +831,7 @@ cc_library(
         "@absl//absl/status:statusor",
         "@absl//absl/synchronization",
         "@bedrock//bedrock:blocking",
+        "@bedrock//bedrock:status",
     ],
 )
 

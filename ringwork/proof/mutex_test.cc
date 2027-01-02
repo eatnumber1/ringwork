@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Mutex among three that want it: one at a time has it, the next one is the one
 // that asked first and still waits, and nobody's cancellation loses it. And
-// MutexLock, which has it over a wait.
+// MutexLock, which has it over a wait. And one that is cancelled before it asks
+// does not get it.
 //
 // Not covered: more than three, as each only looks at the head of the queue or
 // at itself; and other threads, whose steps the absl::Mutex puts in a row.
 #include "ringwork/mutex.h"
 
+#include <cerrno>
 #include <optional>
 #include <utility>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "bedrock/proof/proved_test.h"
+#include "bedrock/status.h"
 #include "gtest/gtest.h"
 #include "ringwork/co.h"
 #include "ringwork/event.h"
@@ -103,6 +106,23 @@ PROVED_TEST(MutexTest, OneAtATimeHasItInTheOrderInWhichTheyAsked) {
   third.reset();
   std::optional<Wanted> last(std::in_place, io, mutex);
   EXPECT_TRUE(Has(last));
+}
+
+PROVED_TEST(MutexTest, OneThatIsCancelledAlreadyDoesNotGetIt) {
+  InboxIo io;
+  Mutex mutex;
+  bool held = Either("another one has it");
+  SOMETIMES(held);
+  std::optional<Wanted> holder;
+  if (held) holder.emplace(io, mutex);
+  Request<absl::StatusOr<Mutex::Held>> late(io, mutex.Lock());
+  late.Cancel();
+  late.Start();
+  io.inbox().FinishAnswered();
+  const std::optional<absl::StatusOr<Mutex::Held>> &result = late.result();
+  EXPECT_TRUE(result.has_value());
+  if (!result.has_value()) return;
+  EXPECT_TRUE(bedrock::StatusToErrno(result->status()) == ECANCELED);
 }
 
 Co<absl::Status> HoldsUntil(Mutex &mutex, Event &event, bool &got_it) {
