@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# bedrock makes this file from groundrules/shared/run.yml and from the
+# arguments of shared_files() in BUILD.bazel. Change it there, and then run
+# `bazel run //:shared_update -- "$PWD"`.
+#
 # One Bazel command on a pushed branch, for whoever works here, in place of
 # `bb remote` (README.md, "Building"):
 #

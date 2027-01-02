@@ -97,8 +97,9 @@ deepens the stack where nothing is optimized.
 ## Building
 
 `bazel test //...`, and with `--config=sanitize` for the address and
-undefined-behaviour sanitizers, and with `--config=tsan` for the thread
-sanitizer. With `--config=rtsan` a test fails when a coroutine blocks its thread
+undefined-behaviour sanitizers, with `--config=tsan` for the thread sanitizer,
+and with `--config=msan` for the memory sanitizer. With `--config=rtsan` a test
+fails when a coroutine blocks its thread
 ([run_coroutine.h](ringwork/run_coroutine.h)). With `--config=remote` it is done
 on BuildBuddy, whose key is in your `~/.bazelrc`
 ([buildbuddy.bazelrc](buildbuddy.bazelrc)); without it, on your machine.
@@ -141,11 +142,16 @@ the checks that come with them, move the pin of bedrock in `MODULE.bazel`. After
 either change:
 
 ```sh
-bazel build //docs/rules:agents
-install -m 644 bazel-bin/docs/rules/agents.md AGENTS.md
+bazel mod deps --lockfile_mode=update
+bazel run //:shared_update -- "$PWD"
 ```
 
-`//docs/rules:agents_current_test` fails until that is done.
+It also brings the files that are the same in every project that uses bedrock:
+`bedrock.bazelrc`, `buildbuddy.bazelrc`, `buildbuddy.yaml`, `.mergify.yml`,
+`.github/workflows/`, `.clang-format`, `.bazelversion` and `REPO.bazel`. Do not
+edit them: what differs here is in `.bazelrc` and in `shared_files()` of
+`BUILD.bazel`. `//docs/rules:agents_current_test` and `//:shared_test` fail
+until that is done.
 
 [Programs](https://github.com/eatnumber1/bedrock/blob/main/groundrules/README.md#the-checks-of-the-files)
 check some of the rules. Each build runs them on its C and C++, and CI runs them

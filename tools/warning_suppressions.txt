@@ -5,30 +5,8 @@
 # A warning that contradicts how we write may get a row when a compiler brings
 # it.
 # shrink-only: no
-.bazelrc | -Wno-c++98-compat | every compile of ours | we write C++23: the warning says that C++23 is not C++98
-.bazelrc | -Wno-c++98-compat-pedantic | every compile of ours | as -Wc++98-compat
-.bazelrc | -Wno-c++98-compat-local-type-template-args | every compile of ours | as -Wc++98-compat
-.bazelrc | -Wno-c++98-compat-bind-to-temporary-copy | every compile of ours | as -Wc++98-compat
-.bazelrc | -Wno-c++98-compat-unnamed-type-template-args | every compile of ours | as -Wc++98-compat
-.bazelrc | -Wno-pre-c++14-compat | every compile of ours | as -Wc++98-compat: C++23 is not C++14
-.bazelrc | -Wno-pre-c++17-compat | every compile of ours | as -Wc++98-compat: C++23 is not C++17
-.bazelrc | -Wno-pre-c++20-compat | every compile of ours | as -Wc++98-compat: C++23 is not C++20
-.bazelrc | -Wno-pre-c++20-compat-pedantic | every compile of ours | as -Wc++98-compat: C++23 is not C++20
-.bazelrc | -Wno-pre-c++23-compat | every compile of ours | as -Wc++98-compat: C++26 features are not C++23
-.bazelrc | -Wno-padded | every compile of ours | struct layouts are the kernel's, or ones we chose; no rule of ours asks for padding to be explicit
-.bazelrc | -Wno-nullability-extension | every compile of ours | absl_nullable and absl_nonnull are the annotations pointer-nullability.md of bedrock requires; clang calls them an extension
-.bazelrc | -Wno-disabled-macro-expansion | every compile of ours | glibc defines RLIMIT_NOFILE, SOCK_STREAM, MS_BIND, IN_NONBLOCK, si_pid as macros of their own name, so every use warns and cannot be satisfied
-.bazelrc | -Wno-nrvo | every compile of ours | it names a copy that was not elided, never a bug, and satisfying it bent readable code (russ, 2026-12-24: "ok if it's to improve readability")
-.bazelrc | -Wno-switch-default | every compile of ours | on an enum a default hides -Wswitch for a case someone adds; docs/rules/style/exhaustive-switches.md asks for one only on foreign enums
-.bazelrc | -Wno-switch-enum | every compile of ours | it wants every enumerator even with a default, and absl::StatusCode carries a reserved enumerator Abseil says to cover with default
-.bazelrc | -Wno-covered-switch-default | every compile of ours | the exhaustive-switches rule asks for a default on a switch over an enum that is not ours (Linux, libc)
-.bazelrc | -Wno-lifetime-safety | every compile of ours | new in clang 23 and still wrong about a parameter that is a reference to a container: it calls the reference dangling once the container grows
-.bazelrc | -Wno-lifetime-safety-suggestions | every compile of ours | as -Wlifetime-safety
 .bazelrc | -Wno-lifetime-safety-lifetimebound-violation | every compile of ours | it calls a lifetimebound parameter wrong where the constructor keeps only what a member function took out of it (Request in ringwork/co.h)
-.bazelrc | -Wno-c2y-extensions | every compile of ours | __COUNTER__ inside the Abseil macros
-.bazelrc | -Wno-reserved-identifier | test sources (*_test*, *_guest*) | the linker's __wrap_NAME and __real_NAME fakes
 .bazelrc | -Wno-reserved-identifier | ringwork/testonly/ | the linker's __wrap_NAME and __real_NAME fakes
-.bazelrc | -Wno-global-constructors | test sources (*_test*, *_guest*) | TEST() and TEST_F() expand to a global constructor
 ringwork/rtsan_setup.cc | #pragma clang diagnostic push | the wrappers of that file | the names are the sanitizer's and the linker's
 ringwork/rtsan_setup.cc | #pragma clang diagnostic ignored "-Wreserved-identifier" | the wrappers of that file | the names are the sanitizer's and the linker's
 ringwork/rtsan_setup.cc | #pragma clang diagnostic pop | the wrappers of that file | the names are the sanitizer's and the linker's

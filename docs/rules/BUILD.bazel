@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 load("@bedrock//groundrules:defs.bzl", "agents_page")
 
+# For //:shared_update.
+package(default_visibility = ["//:__pkg__"])
+
 # AGENTS.md, and the tests that keep it right (README.md).
 agents_page(
     name = "agents",

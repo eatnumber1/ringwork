@@ -2,6 +2,6 @@
 BasedOnStyle: Google
 DerivePointerAlignment: false
 PointerAlignment: Right
-# A `Pinned: Suite.Case` stays on its one line, however long: repo_shape and
-# //tools:kernel_pins_test read the name from it.
+# A `Pinned: Suite.Case` stays on its one line, however long: a test reads the
+# name from it (//tools:kernel_pins_test of dircachefs).
 CommentPragmas: '^ (IWYU pragma:|Pinned: )'
