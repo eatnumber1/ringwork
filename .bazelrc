@@ -3,9 +3,9 @@ common --enable_bzlmod
 
 # Never fall back to a host compiler: the toolchain is bedrock's pinned clang
 # (MODULE.bazel).
-build --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 # A dependency's rules_android reads the host's Android SDK without this.
-build --repo_env=ANDROID_HOME=
+common --repo_env=ANDROID_HOME=
 build --copt -D_FILE_OFFSET_BITS=64
 build --copt=-O2
 build --cxxopt=-fno-exceptions
