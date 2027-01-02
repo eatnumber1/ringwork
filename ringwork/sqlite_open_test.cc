@@ -20,15 +20,17 @@ namespace co {
 namespace {
 
 using ::absl_testing::IsOk;
+using ::absl_testing::IsOkAndHolds;
 using ::testing::Eq;
 
 TEST(SyncDirectoryOfTest, ABareNameIsInTheWorkingDirectory) {
-  EXPECT_THAT(SyncDirectoryOf("name"), IsOk());
+  EXPECT_THAT(SyncDirectoryOf("name"), IsOkAndHolds(0));
 }
 
 TEST(SyncDirectoryOfTest, TellsThatTheDirectoryIsGone) {
   std::string gone = absl::StrCat(::testing::TempDir(), "gone/name");
-  EXPECT_THAT(bedrock::StatusToErrno(SyncDirectoryOf(gone)), Eq(ENOENT));
+  EXPECT_THAT(bedrock::StatusToErrno(SyncDirectoryOf(gone).status()),
+              Eq(ENOENT));
 }
 
 // Whoever may not read a directory may have a file in it all the same.
@@ -44,7 +46,8 @@ TEST(SyncDirectoryOfTest, IsOkWhereTheCallerMayNotReadTheDirectory) {
     sets.effective.Remove(CAP_DAC_OVERRIDE);
     sets.effective.Remove(CAP_DAC_READ_SEARCH);
     ASSERT_THAT(bedrock::syscalls::capset(sets), IsOk());
-    EXPECT_THAT(SyncDirectoryOf(absl::StrCat(directory, "/name")), IsOk());
+    EXPECT_THAT(SyncDirectoryOf(absl::StrCat(directory, "/name")),
+                IsOkAndHolds(0));
   }).join();
 }
 

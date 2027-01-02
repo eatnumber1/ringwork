@@ -62,9 +62,10 @@ SqliteOpened OpenForSqlite(std::string_view path, std::string_view mode_of,
 absl::Status TakeStandardStreams();
 
 // Syncs the directory of `path`, so that a name that is new or gone there stays
-// so. OK also where the caller may not read the directory, as for SQLite, or
-// the file system can't sync one.
-absl::Status SyncDirectoryOf(std::string_view path);
+// so. Gives the errno of the fsync, or 0, also where the caller may not read the
+// directory, as for SQLite, or the file system can't sync one. Not OK if the
+// directory can't be opened otherwise: then no fsync ran.
+absl::StatusOr<int> SyncDirectoryOf(std::string_view path);
 
 }  // namespace co
 
