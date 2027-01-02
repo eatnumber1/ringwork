@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "ringwork/mutex.h"
 
+#include <cerrno>
 #include <deque>
 #include <utility>
 
@@ -8,6 +9,7 @@
 #include "absl/status/statusor.h"
 #include "absl/synchronization/mutex.h"
 #include "bedrock/blocking.h"
+#include "bedrock/status.h"
 #include "ringwork/co.h"
 #include "ringwork/event.h"
 #include "ringwork/status_macros.h"
@@ -20,6 +22,9 @@ constexpr char kWhy[] = "mutex_ is held for a few instructions";
 }  // namespace
 
 Co<absl::StatusOr<Mutex::Held>> Mutex::Lock() {
+  if (co_await IsCancelled()) {
+    co_return bedrock::ErrnoToStatus(ECANCELED, "The request is cancelled");
+  }
   Event turn;
   if (TakeOrQueue(turn)) co_return Held(*this);
   absl::Status waited = co_await turn.Wait();
