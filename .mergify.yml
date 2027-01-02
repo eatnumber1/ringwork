@@ -2,7 +2,7 @@
 # Mergify's merge queue, as in dircachefs (README.md, "Submitting a change"). A
 # pull request enters it when somebody with write access asks for it through
 # Mergify's API, or comments `@mergifyio queue`, and is submitted once the checks
-# `//:presubmit` (buildbuddy.yaml) and `//:own_mistakes`
+# `//:presubmit` (buildbuddy.yaml) and `//:redundant_tests`
 # (.github/workflows/own_mistakes.yml) passed on what main will hold. Mergify
 # reads this file from main, so a pull request can't change the rules it is
 # submitted by.
@@ -39,7 +39,7 @@ queue_rules:
       - -draft
       - -from-fork
       - check-success = //:presubmit
-      - check-success = //:own_mistakes
+      - check-success = //:redundant_tests
     # What has to pass where the queue tested the pull request, before it is
     # submitted. It equals queue_conditions: two different lists are a two-step
     # CI, which Mergify's Open Source plan does not have.
@@ -48,4 +48,4 @@ queue_rules:
       - -draft
       - -from-fork
       - check-success = //:presubmit
-      - check-success = //:own_mistakes
+      - check-success = //:redundant_tests
