@@ -7,6 +7,7 @@
 
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <linux/quota.h>
 #include <sys/poll.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -178,6 +179,20 @@ TEST_P(SyscallsTest, FstatvfsNeverUsesTheRing) {
   EXPECT_THAT(told->f_namemax, Eq(right->f_namemax));
 }
 
+// What the kernel says of quotas depends on the file system of the directory:
+// what it says to the blocking call is right.
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, QuotactlFdNeverUsesTheRing) {
+  constexpr int kCommand = QCMD(Q_GETFMT, USRQUOTA);
+  std::array<std::byte, sizeof(uint32_t)> told = {};
+  std::array<std::byte, sizeof(uint32_t)> right = {};
+  absl::Status status =
+      Run(syscalls::quotactl_fd(file_, kCommand, 0, told), false);
+  EXPECT_THAT(ErrnoOf(status),
+              Eq(ErrnoOf(sys::quotactl_fd(file_, kCommand, 0, right))));
+  EXPECT_THAT(told, Eq(right));
+}
+
 // NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
 TEST_P(SyscallsTest, ReadlinkatNeverUsesTheRing) {
   constexpr std::string_view kTarget = "to";
@@ -324,6 +339,10 @@ TEST_P(SyscallsTest, EachGivesTheErrno) {
           Run(syscalls::listxattr(path_ + "/none", &byte, 1), false).status()),
       Eq(ENOENT));
   EXPECT_THAT(ErrnoOf(Run(syscalls::fstatvfs(closed), false).status()),
+              Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::quotactl_fd(
+                              closed, QCMD(Q_GETFMT, USRQUOTA), 0, {}),
+                          false)),
               Eq(EBADF));
   EXPECT_THAT(
       ErrnoOf(

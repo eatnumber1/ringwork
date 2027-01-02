@@ -13,6 +13,7 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -252,6 +253,14 @@ Co<absl::StatusOr<struct statx>> statx(DirFd dirfd, std::string_view path,
       });
   CO_RETURN_IF_ERROR(done.status());
   co_return found;
+}
+
+Co<absl::Status> quotactl_fd(const FileDescriptor &fd, int cmd, int id,
+                             std::span<std::byte> data) {
+  absl::StatusOr<int> done = co_await Blocking([&] {
+    return Answer(bedrock::syscalls::quotactl_fd(fd, cmd, id, data));
+  });
+  co_return done.status();
 }
 
 Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,

@@ -1,7 +1,7 @@
 # bedrock's patches of SQLite
 
 SQLite itself comes from Bazel's registry. These are copies of the patches that
-[bedrock](https://github.com/eatnumber1/bedrock/blob/72b71b6eb8ef79fb5131b71e5ff27a1c82a6c5e3/third_party/sqlite/README.md)
+[bedrock](https://github.com/eatnumber1/bedrock/blob/2d3aa0bf27a22ddf3ecc1db564962c9c2d63f1ee/third_party/sqlite/README.md)
 has for it, whose README says what each does. Bazel takes patches from the root
 project alone, so that bedrock's own do not count here. ringwork's own VFS needs
 them, as its connections share the index of the log between threads, and does not
@@ -11,7 +11,7 @@ A project that depends on ringwork needs copies of its own.
 
 ## Pin
 
-- Version: bedrock 72b71b6, for SQLite 3.53.4.
+- Version: bedrock 2d3aa0b, for SQLite 3.53.4.
 - URL: `https://github.com/eatnumber1/bedrock`, `third_party/sqlite/`.
 - Obtained: copied from a checkout of that commit, 2027-01-01.
 
