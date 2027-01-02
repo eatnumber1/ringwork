@@ -7,6 +7,9 @@
 // Submit; more than two operations at a time; a cancellation at another moment;
 // and a coroutine that is dropped before its end. co_test and ring_test run
 // some of each.
+// include-cleaner attributes EUCLEAN to this header, not <cerrno>.
+#include <asm-generic/errno.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +29,7 @@
 namespace co {
 namespace {
 
+using ::bedrock::Any32;
 using ::bedrock::Any32UpTo;
 using ::bedrock::Either;
 
@@ -77,6 +81,26 @@ int AnyAnswer(const void *absl_nonnull fails, const void *absl_nonnull name) {
 // The answer comes from the Io.
 Co<Number> Step() {
   co_return co_await Blocking([] { return 0; });
+}
+
+PROVED_TEST(AnswerProof, EachIsAValueOrAnErrno) {
+  constexpr int kLeastErrno = -4095;
+  TwoAtATime io;
+  int answer = static_cast<int>(Any32("answer"));
+  Request<Number> request(io, Step());
+  request.Start();
+  io.FinishWith(0, answer);
+  const std::optional<Number> &result = request.result();
+  EXPECT_TRUE(result.has_value());
+  if (!result.has_value()) return;
+  if (answer >= 0) {
+    EXPECT_TRUE(*result == Number(answer));
+  } else {
+    int error = answer < kLeastErrno ? EUCLEAN : -answer;
+    EXPECT_TRUE(bedrock::StatusToErrno(result->status()) == error);
+  }
+  SOMETIMES(answer >= 0);
+  SOMETIMES(answer < kLeastErrno);
 }
 
 // Something like a file system's change: `changed` is what the kernel has, and
