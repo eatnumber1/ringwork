@@ -44,7 +44,8 @@ class ABSL_LOCKABLE Mutex {
     Mutex *absl_nullable mutex_;
   };
 
-  // An error means that the request was cancelled first.
+  // An error means that the request was cancelled first, perhaps before it
+  // asked. So what has to be done in a cancelled one is Shielded.
   Co<absl::StatusOr<Held>> Lock() ABSL_EXCLUSIVE_LOCKS_REQUIRED(!mutex_);
 
  private:
