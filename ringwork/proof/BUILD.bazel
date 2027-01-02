@@ -1275,6 +1275,7 @@ cc_test(
     srcs = ["durable_sync_test.cc"],
     deps = _DURABLE_SYNC_DEPS + [
         ":durable_sync_proof_named",
+        ":durable_sync_unopened_proof_named",
         "@bedrock//bedrock/proof:proved_test",
         "@bedrock//bedrock/proof:proved_test_native",
         "@googletest//:gtest_main",
@@ -1333,9 +1334,17 @@ proof(
                 "false",
             ),
             (
-                "cancelled_between_the_two",
+                "cancellation_for_good",
                 "DurableSyncProof::HasFailed(sync) == " +
                 "(failed || kernel.has_failed())",
+                "co_return bedrock::ErrnoToStatus(ECANCELED,",
+                "error_ = ECANCELED; " +
+                "co_return bedrock::ErrnoToStatus(ECANCELED,",
+            ),
+            (
+                "cancelled_between_the_two",
+                "cancelled || " +
+                "bedrock::StatusToErrno(*result) != ECANCELED",
                 "Shielded(SyncToEnd(data_only))",
                 "SyncToEnd(data_only)",
             ),
@@ -1348,6 +1357,44 @@ proof(
     source = "durable_sync_test.cc",
     strategy = "split-dfs",
     test = "DurableSyncTest.OkMeansThatEachWriteBeforeItIsOnTheDisk",
+    deps = _DURABLE_SYNC_DEPS,
+)
+
+proof(
+    name = "durable_sync_unopened_proof",
+    errnos = True,
+    plants = [
+        planted(
+            name = name,
+            src = "//ringwork:durable_sync.cc",
+            check = check,
+            library = "//ringwork:durable_sync",
+            new = new,
+            old = "if (!error.ok()) co_return error.status();",
+        )
+        for name, check, new in [
+            (
+                "not_told",
+                "!result->ok()",
+                "if (!error.ok()) co_return absl::OkStatus();",
+            ),
+            (
+                "forgotten",
+                "kernel.IsKnownTo(sync)",
+                "directory_too_ = false; " +
+                "if (!error.ok()) co_return error.status();",
+            ),
+            (
+                "for_good",
+                "DurableSyncProof::HasFailed(sync) == kernel.has_failed()",
+                "if (!error.ok()) { error_ = EIO; co_return error.status(); }",
+            ),
+        ]
+    ],
+    sometimes = ["kernel.never_began()"],
+    source = "durable_sync_test.cc",
+    strategy = "split-dfs",
+    test = "DurableSyncTest.ADirectoryThatDoesNotOpenIsNoFailureForGood",
     deps = _DURABLE_SYNC_DEPS,
 )
 

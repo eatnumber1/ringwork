@@ -946,6 +946,7 @@ cc_library(
         ":sqlite_open",
         ":syscalls",
         "@absl//absl/status",
+        "@absl//absl/status:statusor",
         "@bedrock//bedrock:status",
         "@bedrock//bedrock:syscalls",
     ],

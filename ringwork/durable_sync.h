@@ -31,7 +31,8 @@ class DurableSync {
   // OK if each write that has ended is on the disk, with the size that it gave
   // the file. `data_only`: without the times (fdatasync(2)). One at a time. A
   // cancelled request does not begin one, and so leaves no failure behind. One
-  // that has begun runs to its end, for its answer is told once.
+  // that has begun runs to its end, for its answer is told once. If only the
+  // directory can't be opened, the next one tries that again.
   Co<absl::Status> Sync(bool data_only);
 
  private:

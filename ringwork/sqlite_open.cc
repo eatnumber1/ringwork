@@ -273,17 +273,19 @@ absl::Status TakeStandardStreams() {
   return absl::OkStatus();
 }
 
-absl::Status SyncDirectoryOf(std::string_view path) {
+absl::StatusOr<int> SyncDirectoryOf(std::string_view path) {
   std::string_view directory = path.substr(0, path.rfind('/') + 1);
   if (directory.empty()) directory = ".";
   absl::StatusOr<bedrock::FileDescriptor> fd =
       bedrock::syscalls::open(directory, O_RDONLY | O_DIRECTORY);
   if (!fd.ok()) {
     bedrock::LogIfFailed(fd, "the name of a new journal is not synced");
-    return bedrock::OkIfErrno(fd.status(), EACCES);
+    RETURN_IF_ERROR(bedrock::OkIfErrno(fd.status(), EACCES));
+    return 0;
   }
   // Some file systems can't sync a directory.
-  return bedrock::OkIfErrno(bedrock::syscalls::fsync(*fd), EINVAL);
+  return bedrock::StatusToErrno(
+      bedrock::OkIfErrno(bedrock::syscalls::fsync(*fd), EINVAL));
 }
 
 }  // namespace co
