@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# `--config=remote`: build and test on BuildBuddy. The key is in the user's
-# own ~/.bazelrc, never here, and so is the line that makes this the default
-# (README.md). A machine without them builds everything itself.
+# `--config=remote`: build and test on BuildBuddy. Each workspace of bedrock's
+# repository imports this file, and each project that uses bedrock has a copy
+# (groundrules/shared_files.bzl).
+#
+# The key is never here. ~/.bazelrc holds it, and the line that makes BuildBuddy
+# the default on a machine:
+#
+#   common:remote --remote_header=x-buildbuddy-api-key=...
+#   common:remote --bes_header=x-buildbuddy-api-key=...
+#   common --config=remote
+#
+# Without them a build is local. `--config=local` undoes the default for one.
 common:remote --bes_results_url=https://app.buildbuddy.io/invocation/
 common:remote --bes_backend=grpcs://remote.buildbuddy.io
 common:remote --remote_cache=grpcs://remote.buildbuddy.io
 common:remote --remote_timeout=10m
 common:remote --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 common:remote --remote_download_outputs=minimal
-# An output that is gone from the cache is made again in the same build.
 common:remote --rewind_lost_inputs
 common:remote --remote_download_regex=.*/(testlogs|_coverage)/.*
-common:remote --remote_download_regex=.*/bin/docs/rules/agents\\.md$
+common:remote --remote_download_regex=.*/bin/(agents|rules_index)\\.md$
+common:remote --remote_download_regex=.*/bin/.*\\.files/.*
 common:remote --remote_cache_compression
 common:remote --remote_executor=grpcs://remote.buildbuddy.io
-# The pinned clang needs glibc 2.34 or later.
 common:remote --remote_default_exec_properties=container-image=docker://gcr.io/flame-public/rbe-ubuntu24-04:latest
 common:remote --jobs=64
 # Else only as many actions as the machine has CPUs may upload at once, and each
@@ -28,7 +36,7 @@ common:remote --noexperimental_throttle_remote_action_building
 # part of an action's key, so it is for every configuration.
 build --features=no_dotd_file
 build --host_features=no_dotd_file
-# `--config=local`: where the default is remote, nothing leaves the machine.
+build:remote --modify_execution_info=(CppCompile|CppLink|CcStrip|Style.*)=-no-remote-exec
 common:local --remote_executor=
 common:local --remote_cache=
 common:local --bes_backend=

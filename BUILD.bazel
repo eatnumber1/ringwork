@@ -1,11 +1,29 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+load("@bedrock//groundrules:shared_files.bzl", "coverage_floor", "shared_files")
 load("@bedrock//tools:style_checks_test.bzl", "style_checks_test")
 load("@bedrock//tools/banned_symbols:banned_symbols_test.bzl", "NO_TIMERS", "banned_symbols_in_libraries_test")
 
 # For the notices of a release that links ringwork.
 exports_files(["LICENSE"])
 
-# What the checks of the shared rules let pass (.bazelrc).
+# The files that bedrock makes, and the test that the copies are current
+# (README.md, "The rules").
+shared_files(
+    name = "shared",
+    agents = "//docs/rules:agents",
+    coverage = [coverage_floor(
+        directory = "ringwork",
+        namespaces = ["co"],
+        prefixes = ["ringwork/"],
+    )],
+    coverage_tests = ["//ringwork/..."],
+    # No coroutine may block its thread.
+    steps = {
+        "tests rtsan": "bazel test --keep_going --config=rtsan //...",
+    },
+)
+
+# What the checks of the shared rules let pass (bedrock.bazelrc).
 exports_files(["source_checks.txt"])
 
 # The lint. A package that ends with style_findings_here() is named here.

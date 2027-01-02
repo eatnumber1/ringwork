@@ -1,3 +1,5 @@
 /bazel-*
+# What `bb remote` brings back
+/bb-out/
 *.sw[po]
 /user.bazelrc

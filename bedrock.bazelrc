@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# The flags of every project that is built with bedrock. Bazel does not read the
+# .bazelrc of a dependency, so each project has a copy of this file at its root,
+# which its .bazelrc imports before its own lines: the last line wins.
+#
+# It is bedrock's groundrules/shared/bedrock.bazelrc. Change it there. A test of
+# the project fails while its copy is another (groundrules/shared_files.bzl).
+common --enable_bzlmod
+# MODULE.bazel.lock pins what the modules resolve to: never rewrite it in
+# silence. After a change of a version: `bazel mod deps --lockfile_mode=update`.
+common --lockfile_mode=error
+
+# Never fall back to a host compiler: the toolchain is bedrock's pinned clang.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+# A dependency's rules_android reads the host's Android SDK without this.
+common --repo_env=ANDROID_HOME=
+
+build --copt=-D_FILE_OFFSET_BITS=64
+build --copt=-O2
+build --cxxopt=-fno-exceptions
+build --host_cxxopt=-fno-exceptions
+build --dynamic_mode=off
+build --linkopt=-Wl,--fatal-warnings
+# The programs that a step runs load no library of the machine.
+build --host_features=fully_static_link
+
+# Warnings: every warning in our code is an error, compile and link, and
+# external repositories (Abseil, bedrock, ...) build with their own flags only.
+# --per_file_copt takes `regex,-regex@flags` (include, exclude); Bazel applies
+# it to a source when its label OR its path is included, so an external source
+# (label `@@abseil-cpp+//...`, path `external/...`) must be excluded by both,
+# and everything else is ours. The regexes cannot contain `@` (the filter ends
+# at the first one): `\\x40` is it (the rc file parser takes one backslash
+# away). Our code builds with -Weverything, less the deny-list below: one flag a
+# line, each with its reason. And every error at once, not clang's first 20.
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Weverything,-Werror,-ferror-limit=0
+# External headers are system headers (-isystem): -Weverything finds what
+# Abseil and the others leave in theirs, which is not ours to fix.
+build --features=external_include_paths
+#
+# The deny-list.
+# -Wc++98-compat: we write C++23: the warning says that C++23 is not C++98
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat
+# -Wc++98-compat-pedantic: as -Wc++98-compat
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat-pedantic
+# -Wc++98-compat-local-type-template-args: as -Wc++98-compat
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat-local-type-template-args
+# -Wc++98-compat-bind-to-temporary-copy: as -Wc++98-compat
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat-bind-to-temporary-copy
+# -Wc++98-compat-unnamed-type-template-args: as -Wc++98-compat
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c++98-compat-unnamed-type-template-args
+# -Wpre-c++14-compat: as -Wc++98-compat: C++23 is not C++14
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++14-compat
+# -Wpre-c++17-compat: as -Wc++98-compat: C++23 is not C++17
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++17-compat
+# -Wpre-c++20-compat: as -Wc++98-compat: C++23 is not C++20
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++20-compat
+# -Wpre-c++20-compat-pedantic: as -Wc++98-compat: C++23 is not C++20
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++20-compat-pedantic
+# -Wpre-c++23-compat: as -Wc++98-compat: C++26 features are not C++23
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-pre-c++23-compat
+# -Wpadded: struct layouts are the kernel's, or ones we chose; no rule of ours
+#   asks for padding to be explicit
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-padded
+# -Wnullability-extension: absl_nullable and absl_nonnull are the annotations
+#   that the rule pointer-nullability requires; clang calls them an extension
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-nullability-extension
+# -Wdisabled-macro-expansion: glibc defines RLIMIT_NOFILE, SOCK_STREAM,
+#   MS_BIND, IN_NONBLOCK, si_pid as macros of their own name, so every use
+#   warns and cannot be satisfied
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-disabled-macro-expansion
+# -Wnrvo: it names a copy that was not elided, never a bug, and satisfying it
+#   bends readable code
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-nrvo
+# -Wswitch-default: on an enum a default hides -Wswitch for a case someone
+#   adds; the rule exhaustive-switches asks for one only on foreign enums
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-switch-default
+# -Wswitch-enum: it wants every enumerator even with a default, and
+#   absl::StatusCode carries a reserved enumerator Abseil says to cover with
+#   default
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-switch-enum
+# -Wcovered-switch-default: the rule exhaustive-switches asks for a default on a
+#   switch over an enum that is not ours (Linux, libc)
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-covered-switch-default
+# -Wlifetime-safety: new in clang 23 and still wrong about a parameter that is a
+#   reference to a container: it calls the reference dangling once the container
+#   grows
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-lifetime-safety
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-lifetime-safety-suggestions
+# -Wc2y-extensions: __COUNTER__ inside the Abseil macros
+build --per_file_copt=.*,-external/.*,-\\x40.*@-Wno-c2y-extensions
+#
+# C: std::span is the remedy of the first two, and C has none. C converts a
+# `void *` by itself, and ours is newer than C89.
+build --per_file_copt=.*\\.c$,-external/.*,-\\x40.*@-Wno-unsafe-buffer-usage
+build --per_file_copt=.*\\.c$,-external/.*,-\\x40.*@-Wno-unsafe-buffer-usage-in-libc-call
+build --per_file_copt=.*\\.c$,-external/.*,-\\x40.*@-Wno-implicit-void-ptr-cast
+build --per_file_copt=.*\\.c$,-external/.*,-\\x40.*@-Wno-declaration-after-statement
+# The linker's __wrap_NAME and __real_NAME fakes, and gtest's TEST() and
+# ABSL_FLAG, which are global constructors.
+build --per_file_copt=.*(_test|_guest)[^/]*\\.(cc|h),-external/.*,-\\x40.*@-Wno-reserved-identifier
+build --per_file_copt=.*(_test|_guest)[^/]*\\.(cc|h),-external/.*,-\\x40.*@-Wno-global-constructors
+build --per_file_copt=.*_main\\.cc,-external/.*,-\\x40.*@-Wno-global-constructors
+
+# The checks of the shared rules, on each target that is built, and what they
+# let pass.
+build --aspects=@bedrock//checks:defs.bzl%source_checks
+build --@bedrock//checks:exceptions=//:source_checks.txt
+
+test --test_output=errors
+
+# `--config=sanitize`: the address and undefined-behaviour sanitizers in one
+# build. ASan is the last, since its flag is the one that stays.
+build:sanitize --config=ubsan
+build:sanitize --config=asan
+
+# The --copt and --linkopt lines of the sanitizers are also in bedrock's
+# tools/style_checks.bzl and test/qemu/unsanitized.bzl, which take them away.
+build:asan --strip=never
+build:asan --copt=-fsanitize=address
+build:asan --copt=-DADDRESS_SANITIZER
+# The C++ library checks the bounds of its containers too.
+build:asan --copt=-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+build:asan --copt=-O1
+build:asan --copt=-g
+build:asan --copt=-fno-omit-frame-pointer
+build:asan --linkopt=-fsanitize=address
+build:asan --linkopt=-fsanitize-link-c++-runtime
+# bedrock leaves its proofs out of a build with this flag: crux can't read
+# instrumented code. The plain build has them.
+build:asan --@bedrock//tools/build_settings:sanitizer=asan
+# ASan checks an ioctl(2)'s buffer only with this (off by default). For host
+# tests: a guest takes its options from bedrock's guest/init_main.cc.
+test:asan --test_env=ASAN_OPTIONS=handle_ioctl=1
+
+build:ubsan --strip=never
+# `undefined` leaves the last two out: a wrong dynamic type, and a null where
+# absl_nonnull says that there is none.
+build:ubsan --copt=-fsanitize=undefined
+build:ubsan --copt=-fsanitize=vptr
+build:ubsan --copt=-fsanitize=nullability
+build:ubsan --copt=-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+build:ubsan --copt=-fno-sanitize-recover=all
+build:ubsan --copt=-O1
+build:ubsan --copt=-g
+build:ubsan --copt=-fno-omit-frame-pointer
+build:ubsan --linkopt=-fsanitize=undefined
+build:ubsan --linkopt=-fsanitize=vptr
+build:ubsan --linkopt=-fsanitize=nullability
+build:ubsan --linkopt=-fno-sanitize-recover=all
+build:ubsan --linkopt=-fsanitize-link-c++-runtime
+build:ubsan --@bedrock//tools/build_settings:sanitizer=ubsan
+
+# ThreadSanitizer, which can share a build with neither of those two.
+build:tsan --strip=never
+build:tsan --copt=-fsanitize=thread
+build:tsan --copt=-O1
+build:tsan --copt=-g
+build:tsan --copt=-fno-omit-frame-pointer
+build:tsan --linkopt=-fsanitize=thread
+build:tsan --linkopt=-fsanitize-link-c++-runtime
+build:tsan --@bedrock//tools/build_settings:sanitizer=tsan
+# At once, so that a race also counts in a process that a signal ends.
+test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1
+# Here, though BuildBuddy builds them: some of its executors randomize addresses
+# more than ThreadSanitizer can bear, and do not let it turn that off. About one
+# test in 50 ended there before it began.
+build:tsan --strategy=TestRunner=sandboxed,local
+
+# MemorySanitizer, with a C++ library that is built for it too: --custom_malloc
+# adds libc++ and libc++abi to every link, in place of the toolchain's
+# (third_party/libcxx_msan/README.md of bedrock).
+build:msan --strip=never
+build:msan --copt=-fsanitize=memory
+build:msan --copt=-fsanitize-memory-track-origins=2
+build:msan --copt=-DMEMORY_SANITIZER
+build:msan --copt=-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+build:msan --copt=-O1
+build:msan --copt=-g
+build:msan --copt=-fno-omit-frame-pointer
+build:msan --linkopt=-fsanitize=memory
+build:msan --linkopt=-fsanitize-link-c++-runtime
+build:msan --custom_malloc=@bedrock//third_party/libcxx_msan:msan_stdlib
+build:msan --@bedrock//tools/build_settings:sanitizer=msan
+# A report ends the process at once: a child that reports and then leaves by
+# _exit or a signal fails too.
+test:msan --test_env=MSAN_OPTIONS=halt_on_error=1:exitcode=77:print_stats=0:handle_sigill=1
+test:msan --test_env=MSAN_SYMBOLIZER_PATH=../bedrock++toolchain+llvm_release/bin/llvm-symbolizer
+
+# `bazel coverage //...`: which lines and branches the tests run, with clang's
+# own counters (source-based coverage). The project's .bazelrc says of which
+# code (--instrumentation_filter).
+coverage --combined_report=lcov
+# Without these two Bazel takes the counters for gcov's and finds none.
+coverage --experimental_use_llvm_covmap
+coverage --experimental_generate_llvm_lcov
+# A count that two threads raise at once is lost without it, and llvm-cov then
+# shows a branch as a negative number.
+coverage --copt=-fprofile-update=atomic
+# A program writes its counts as it runs, into the file itself, so that one that
+# is killed leaves them, as a virtual machine is.
+coverage --copt=-mllvm
+coverage --copt=-runtime-counter-relocation
+# The filter says what is reported, not what has counters. The programs of
+# bedrock's guests have them, because the runtime of a program with none reports
+# an error.
+coverage --per_file_copt=external/.*,-external/[^/]*/(test/qemu|tools/base)/.*@-fno-profile-instr-generate,-fno-coverage-mapping
+
+# `--config=remote` and `--config=local`.
+import %workspace%/buildbuddy.bazelrc
