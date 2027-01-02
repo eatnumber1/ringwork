@@ -72,7 +72,7 @@ class Ring final : public LoopIo {
   // Submits all that was started, and finishes each FunctionOperation that has
   // an answer. It waits for nothing and runs no coroutine, so a coroutine may
   // call it: the rest is the next RunOnce's. A function that gets an answer
-  // calls neither this nor RunOnce, which would take what this still looks at.
+  // calls neither this nor RunOnce.
   absl::Status FinishFunctions();
 
  private:
@@ -107,8 +107,13 @@ class Ring final : public LoopIo {
   // waits for one.
   enum class Then { kLook, kWait };
   absl::Status SubmitAnd(Then then);
-  // Takes one completion of `ring_`.
-  absl::Status Handle(const io_uring_cqe &completion);
+  // Once `wake_` is written.
+  absl::Status OnWake();
+  // Gives an operation the answer that a completion has for it, if any.
+  void Answer(const io_uring_cqe &completion);
+  // Leaves a completion for the next RunOnce if it would run a coroutine.
+  // Whether it did.
+  bool Keep(const io_uring_cqe &completion);
 
   // What `ring_` shares with the kernel.
   absl_nonnull Memory memory_;
@@ -128,6 +133,9 @@ class Ring final : public LoopIo {
   // first. One that finishes leaves it, so that its cancellation cannot meet a
   // later one at the same address.
   WaitingOperations waiting_;
+  // What Keep has kept: whether `wake_` is written, and those with an answer.
+  bool woken_ = false;
+  OperationList kept_;
 };
 
 }  // namespace co

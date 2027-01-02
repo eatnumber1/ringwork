@@ -49,6 +49,7 @@ using ::testing::AllOf;
 using ::testing::Each;
 using ::testing::ElementsAre;
 using ::testing::Eq;
+using ::testing::FieldsAre;
 using ::testing::Gt;
 using ::testing::HasSubstr;
 using ::testing::Lt;
@@ -386,6 +387,38 @@ TEST_F(RingTest, FinishesFunctionsAndLeavesTheRestToRunOnce) {
   EXPECT_THAT(answers, ElementsAre(1, 1, 1));
 }
 
+Co<std::tuple<int, int, int>> ErrnosOfThreeBadReads() {
+  char byte = 0;
+  auto [first, second, third] =
+      co_await WhenAll(Read(-1, byte), Read(-1, byte), Read(-1, byte));
+  co_return std::tuple(ErrnoOf(first), ErrnoOf(second), ErrnoOf(third));
+}
+
+// The ring has room for two answers, and coroutines' fill it, so the function's
+// waits in the kernel. What they get is the same, and a cancellation that comes
+// while FinishFunctions has kept it for them is too late, with a full ring too.
+// No proof: none was tried, as it is the kernel that answers.
+TEST_F(RingTest, FinishesAFunctionThoughCoroutinesAnswersFillTheRing) {
+  MakeRing(1);
+  Request<std::tuple<int, int, int>> before(*ring_, ErrnosOfThreeBadReads());
+  before.Start();
+  std::vector<int> answers;
+  ReadForFunction function(-1, answers);
+  EXPECT_THAT(ring_->Submit(function.operation()), Eq(std::nullopt));
+  ASSERT_THAT(ring_->FinishFunctions(), IsOk());
+  EXPECT_THAT(answers, ElementsAre(-EBADF));
+  EXPECT_THAT(before.result(), Eq(std::nullopt));
+
+  ReadForFunction fills(pipe_[0], answers);
+  EXPECT_THAT(ring_->Submit(fills.operation()), Eq(std::nullopt));
+  before.Cancel();
+  ASSERT_THAT(ring_->RunOnce(), IsOk());
+  EXPECT_THAT(before.result(), Optional(FieldsAre(EBADF, EBADF, EBADF)));
+  Write("x");
+  while (answers.size() == 1) ASSERT_THAT(ring_->RunOnce(), IsOk());
+  EXPECT_THAT(answers, ElementsAre(-EBADF, 1));
+}
+
 // Another file, one that takes no command, has its number by then.
 TEST_F(RingTest, CommandsReachTheRegisteredFile) {
   absl::StatusOr<bedrock::FileDescriptor> null =
@@ -433,7 +466,7 @@ TEST_F(RingTest, RegistersOneFile) {
 }
 
 // A poll that goes on after each answer has two before the coroutine is
-// resumed.
+// resumed. FinishFunctions takes another, and then the last.
 TEST_F(RingTest, FinishesAtTheLastAnswerWithTheFirst) {
   auto poll = [&]() -> Co<Number> {
     co_return co_await OnRing(
@@ -450,7 +483,12 @@ TEST_F(RingTest, FinishesAtTheLastAnswerWithTheFirst) {
     ASSERT_THAT(ring_->RunOnce(), IsOk());
     ASSERT_THAT(request.result(), Eq(std::nullopt));
   }
+  Write("x");
+  ASSERT_THAT(ring_->FinishFunctions(), IsOk());
+  ASSERT_THAT(request.result(), Eq(std::nullopt));
   request.Cancel();
+  ASSERT_THAT(ring_->FinishFunctions(), IsOk());
+  EXPECT_THAT(request.result(), Eq(std::nullopt));
   RunToEnd(request);
   EXPECT_THAT(request.result(), Optional(IsOkAndHolds(Eq(POLLIN))));
 }
