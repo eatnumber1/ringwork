@@ -143,10 +143,11 @@ Co<absl::StatusOr<Synced>> SqliteConnection::SyncedTransaction(
 }
 
 Co<absl::Status> SqliteConnection::Close() {
-  co_return co_await Use([](SqliteCalls &calls) -> Co<absl::Status> {
+  auto close = [](SqliteCalls &calls) -> Co<absl::Status> {
     co_return co_await calls.Raw(
         [](Connection &connection) { return connection.Close(); });
-  });
+  };
+  co_return co_await Shielded(Use(close));
 }
 
 }  // namespace co
