@@ -3,7 +3,7 @@
 # (README.md, "Submitting a change"). BuildBuddy runs it on a machine of its own
 # (https://www.buildbuddy.io/docs/workflows-config), with the builds and tests
 # on its executors, and reports the result to GitHub as `//:presubmit`. The
-# other is .github/workflows/own_mistakes.yml.
+# other is .github/workflows/redundant_tests.yml.
 #
 # The machine is a saved one, whose Bazel has read the tree already. A step that
 # starts Bazel notes its failure and lets the next ones run, so that one run

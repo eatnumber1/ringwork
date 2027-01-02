@@ -3,7 +3,7 @@
 # pull request enters it when somebody with write access asks for it through
 # Mergify's API, or comments `@mergifyio queue`, and is submitted once the checks
 # `//:presubmit` (buildbuddy.yaml) and `//:redundant_tests`
-# (.github/workflows/own_mistakes.yml) passed on what main will hold. Mergify
+# (.github/workflows/redundant_tests.yml) passed on what main will hold. Mergify
 # reads this file from main, so a pull request can't change the rules it is
 # submitted by.
 #
