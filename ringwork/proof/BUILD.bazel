@@ -283,6 +283,21 @@ _PROOF_DEPS = [
 # The name, the test, what it reaches sometimes, and mistakes that it finds.
 _PROOFS = [
     (
+        "each_answer",
+        "AnswerProof.EachIsAValueOrAnErrno",
+        [
+            "answer >= 0",
+            "answer < kLeastErrno",
+        ],
+        [planted(
+            name = "one_too_many_is_an_errno",
+            src = "//ringwork:co.h",
+            check = "bedrock::StatusToErrno(result->status()) == error",
+            new = "return answer < -kMostErrno - 1 ? EUCLEAN : -answer;",
+            old = "return answer < -kMostErrno ? EUCLEAN : -answer;",
+        )],
+    ),
+    (
         "shielded_at_the_look",
         "ShieldedProof.CancelledAtTheLook",
         [

@@ -16,6 +16,9 @@
 #ifndef RINGWORK_CO_H_
 #define RINGWORK_CO_H_
 
+// include-cleaner attributes EUCLEAN to this header, not <cerrno>.
+#include <asm-generic/errno.h>
+
 #include <cerrno>
 #include <coroutine>
 #include <cstddef>
@@ -320,6 +323,17 @@ class Join {
   PutOff put_off_;
 };
 
+// The errno of an operation's negative `answer`. Before Linux 6.18.61 the
+// length of a damaged attribute of XFS, 2^31 or more on disk, is a negative
+// number that is no errno, and since then an EUCLEAN (0643549ffeca, "xfs:
+// reject out-of-range attribute value lengths in xfs_attr_copy_value", and
+// 15ccd92a782a, "xfs: reject remote xattr entries with an out-of-range value
+// length").
+constexpr int ErrnoOf(int answer) {
+  constexpr int kMostErrno = 4095;  // MAX_ERRNO, include/linux/err.h
+  return answer < -kMostErrno ? EUCLEAN : -answer;
+}
+
 class OperationAwaiter {
  public:
   OperationAwaiter(Io *absl_nullable io, absl::FunctionRef<int()> call,
@@ -349,7 +363,7 @@ class OperationAwaiter {
     }
     if (in_flight_) scope_.Remove(operation_);
     int result = operation_.result();
-    if (result < 0) return bedrock::ErrnoToStatus(-result, name_);
+    if (result < 0) return bedrock::ErrnoToStatus(ErrnoOf(result), name_);
     return result;
   }
 
