@@ -202,7 +202,10 @@ class SqliteConnection {
   Co<absl::StatusOr<Committed>> Transaction(SqliteBody body);
   Co<absl::StatusOr<Synced>> SyncedTransaction(SqliteBody body);
 
-  // Connection::Close.
+  // Connection::Close, after the Uses before it. In a cancelled request it does
+  // all of that too: what is not closed here blocks the thread in the
+  // destructor. So a request must not call it from a Use of its own, which it
+  // would wait for forever.
   Co<absl::Status> Close();
 
  private:
