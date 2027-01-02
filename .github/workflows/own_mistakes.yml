@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# The check `//:own_mistakes`: whether each new unit test catches a mistake of
-# its own (bedrock's tools/own_mistakes). Mergify's queue asks for it beside
-# `//:presubmit` (.mergify.yml).
+# The check `//:redundant_tests`: whether each new unit test catches a mistake of
+# its own (bedrock's redundant_tests, under its old label until the pin has the
+# new one). Mergify's queue asks for it beside `//:presubmit` (.mergify.yml),
+# still under its old name, `//:own_mistakes`, which the second job reports.
 #
 # It runs on a runner of GitHub's, as one run can take more than the hour after
 # which BuildBuddy ends a run. The builds and tests are on BuildBuddy's
@@ -27,9 +28,9 @@ permissions:
   contents: read
 
 jobs:
-  own_mistakes:
+  redundant_tests:
     # No `if:` here: GitHub counts a job that is skipped as passed.
-    name: //:own_mistakes
+    name: //:redundant_tests
     runs-on: ubuntu-24.04
     # Only to end a hang. It is the most that GitHub allows.
     timeout-minutes: 360
@@ -53,3 +54,19 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       # It plants the mistakes in this checkout.
       - run: bazel run @bedrock//tools/own_mistakes -- --base=origin/main
+
+  # What .mergify.yml still asks for. Both names report until the queue asks for
+  # the new one, as the queue cannot ask for either of two.
+  own_mistakes:
+    name: //:own_mistakes
+    needs: redundant_tests
+    # Also when the job above did not pass, as a job that is skipped counts as
+    # passed.
+    if: always()
+    runs-on: ubuntu-24.04
+    # Only to end a hang.
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.redundant_tests.result }}
