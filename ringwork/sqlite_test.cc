@@ -79,6 +79,7 @@ using ::testing::Each;
 using ::testing::ElementsAreArray;
 using ::testing::Eq;
 using ::testing::IsEmpty;
+using ::testing::IsNull;
 using ::testing::MatchesRegex;
 using ::testing::Optional;
 using ::testing::ResultOf;
@@ -910,6 +911,29 @@ TEST_F(SqliteTest, ACancelledTransactionSaysWhetherItIsCommitted) {
                             })),
               IsOk());
   EXPECT_THAT(RunOne(database->Close()), IsOk());
+}
+
+TEST_F(SqliteTest, ACancelledCloseClosesAfterTheUseBeforeIt) {
+  std::unique_ptr<SqliteConnection> database;
+  ASSERT_THAT(RunOne(OpenInto(database, {.path = Path("cancelled")})), IsOk());
+  ASSERT_THAT(RunOne(MakeTable(*database)), IsOk());
+  Request<absl::Status> use(*ring_, InsertOnce(*database, true));
+  Request<absl::Status> close(*ring_, database->Close());
+  use.Start();
+  ASSERT_THAT(use.result(), Eq(std::nullopt));
+  close.Cancel();
+  close.Start();
+  while (!use.result().has_value() || !close.result().has_value()) {
+    ASSERT_THAT(ring_->RunOnce(), IsOk());
+  }
+  EXPECT_THAT(use.result(), Optional(IsOk()));
+  EXPECT_THAT(close.result(), Optional(IsOk()));
+  EXPECT_THAT(RunOne(UseRaw(*database,
+                            [](Connection &connection) {
+                              EXPECT_THAT(connection.Get(), IsNull());
+                              return absl::OkStatus();
+                            })),
+              IsOk());
 }
 
 // The files of the database `path`, with the permissions and the size of each.
