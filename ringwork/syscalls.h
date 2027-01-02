@@ -24,6 +24,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 #include "absl/base/nullability.h"
@@ -96,8 +97,10 @@ Co<absl::StatusOr<size_t>> listxattr(std::string_view path,
 // Nor for this one.
 Co<absl::StatusOr<ssize_t>> getdents64(const bedrock::FileDescriptor &fd,
                                        void *absl_nonnull dirp, size_t count);
-// Nor for the next four.
+// Nor for the next five.
 Co<absl::StatusOr<struct statvfs>> fstatvfs(const bedrock::FileDescriptor &fd);
+Co<absl::Status> quotactl_fd(const bedrock::FileDescriptor &fd, int cmd, int id,
+                             std::span<std::byte> data);
 Co<absl::StatusOr<size_t>> readlinkat(bedrock::DirFd dirfd,
                                       std::string_view path,
                                       void *absl_nonnull buf, size_t size);
