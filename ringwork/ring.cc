@@ -154,6 +154,7 @@ void Ring::Cancel(Operation &operation) {
     blocking_.Cancel(operation);
     return;
   }
+  if (operation.in_ring.answered) return;
   operation.in_ring.cancelled = true;
   // FillRing starts it first.
   if (!operation.in_ring.given) return;
@@ -204,34 +205,60 @@ absl::Status Ring::SubmitAnd(Then then) {
   return absl::OkStatus();
 }
 
-absl::Status Ring::Handle(const io_uring_cqe &completion) {
-  void *data = io_uring_cqe_get_data(&completion);
-  if (data == this) {
-    // Cleared before the call, so that a write during it wakes this again.
-    RETURN_IF_ERROR(bedrock::syscalls::eventfd_read(wake_).status());
-    watch_wake_ = true;
-    on_wake_();
-  } else if (data != nullptr) {
-    auto &operation = *static_cast<Operation *>(data);
-    if ((completion.flags & IORING_CQE_F_MORE) != 0) {
-      operation.AnswerEarly(completion.res);
-    } else {
-      waiting_.Withdraw(operation);
-      operation.Finish(completion.res);
-    }
-  }
+absl::Status Ring::OnWake() {
+  // Cleared before the call, so that a write during it wakes this again.
+  RETURN_IF_ERROR(bedrock::syscalls::eventfd_read(wake_).status());
+  watch_wake_ = true;
+  on_wake_();
   return absl::OkStatus();
 }
 
+void Ring::Answer(const io_uring_cqe &completion) {
+  void *data = io_uring_cqe_get_data(&completion);
+  if (data == nullptr) return;
+  auto &operation = *static_cast<Operation *>(data);
+  if ((completion.flags & IORING_CQE_F_MORE) != 0) {
+    operation.AnswerEarly(completion.res);
+  } else {
+    waiting_.Withdraw(operation);
+    operation.Finish(completion.res);
+  }
+}
+
+bool Ring::Keep(const io_uring_cqe &completion) {
+  void *data = io_uring_cqe_get_data(&completion);
+  if (data == this) {
+    woken_ = true;
+    return true;
+  }
+  if (data == nullptr || (completion.flags & IORING_CQE_F_MORE) != 0) {
+    return false;
+  }
+  auto &operation = *static_cast<Operation *>(data);
+  if (operation.has_function()) return false;
+  waiting_.Withdraw(operation);
+  operation.in_ring.answered = true;
+  operation.in_pool.result = completion.res;
+  kept_.Add(operation);
+  return true;
+}
+
 absl::Status Ring::RunOnce() {
-  // With a coroutine put off it only looks.
-  RETURN_IF_ERROR(SubmitAnd(turns().any_put_off() ? Then::kLook : Then::kWait));
+  // With a coroutine put off, or an answer kept for one, it only looks.
+  bool has_more = turns().any_put_off() || woken_ || !kept_.empty();
+  RETURN_IF_ERROR(SubmitAnd(has_more ? Then::kLook : Then::kWait));
+  if (std::exchange(woken_, false)) RETURN_IF_ERROR(OnWake());
+  while (Operation *kept = kept_.Take()) kept->Finish(kept->in_pool.result);
   io_uring_cqe *next = nullptr;
   while (io_uring_peek_cqe(&ring_, &next) == 0) {
     io_uring_cqe completion = *next;
     // First, because a coroutine may start or end anything.
     io_uring_cqe_seen(&ring_, next);
-    RETURN_IF_ERROR(Handle(completion));
+    if (io_uring_cqe_get_data(&completion) == this) {
+      RETURN_IF_ERROR(OnWake());
+    } else {
+      Answer(completion);
+    }
   }
   turns().RunPutOff();
   return absl::OkStatus();
@@ -239,22 +266,15 @@ absl::Status Ring::RunOnce() {
 
 absl::Status Ring::FinishFunctions() {
   RETURN_IF_ERROR(SubmitAnd(Then::kLook));
-  io_uring_cqe_iter there = io_uring_cqe_iter_init(&ring_);
+  // It takes them all: the kernel keeps what the ring has no room for, and
+  // gives it only once there is some (io_uring/io_uring.c:
+  // __io_cqring_overflow_flush, Linux v6.18).
   io_uring_cqe *next = nullptr;
-  while (io_uring_cqe_iter_next(&there, &next)) {
-    void *data = io_uring_cqe_get_data(next);
-    if (data == nullptr || data == this ||
-        !static_cast<Operation *>(data)->has_function()) {
-      continue;
-    }
+  while (io_uring_peek_cqe(&ring_, &next) == 0) {
     io_uring_cqe completion = *next;
-    // First, as in RunOnce. Its place stays taken, and Handle passes over it.
-    next->user_data = 0;
-    RETURN_IF_ERROR(Handle(completion));
-  }
-  // So that the next RunOnce does not take those for something to do.
-  while (io_uring_peek_cqe(&ring_, &next) == 0 && next->user_data == 0) {
+    // First, as in RunOnce.
     io_uring_cqe_seen(&ring_, next);
+    if (!Keep(completion)) Answer(completion);
   }
   return absl::OkStatus();
 }
