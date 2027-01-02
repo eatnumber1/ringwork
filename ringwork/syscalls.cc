@@ -69,6 +69,14 @@ int StatvfsInto(const FileDescriptor &fd, struct statvfs &found) {
   return 0;
 }
 
+int MntOptsInto(uint64_t mnt_id, std::string &options) {
+  absl::StatusOr<std::string> answer =
+      bedrock::syscalls::statmount_mnt_opts(mnt_id);
+  if (!answer.ok()) return Answer(answer.status());
+  options = *std::move(answer);
+  return 0;
+}
+
 // read(2): the most that one call transfers. It fits in an entry and in an
 // answer.
 unsigned Count(size_t count) {
@@ -261,6 +269,14 @@ Co<absl::Status> quotactl_fd(const FileDescriptor &fd, int cmd, int id,
     return Answer(bedrock::syscalls::quotactl_fd(fd, cmd, id, data));
   });
   co_return done.status();
+}
+
+Co<absl::StatusOr<std::string>> statmount_mnt_opts(uint64_t mnt_id) {
+  std::string options;
+  absl::StatusOr<int> done =
+      co_await Blocking([&] { return MntOptsInto(mnt_id, options); });
+  CO_RETURN_IF_ERROR(done.status());
+  co_return options;
 }
 
 Co<absl::StatusOr<struct statx>> statx_from_memory(DirFd dirfd,

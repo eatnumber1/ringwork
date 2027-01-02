@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <linux/fs.h>
 #include <linux/quota.h>
+#include <linux/stat.h>
 #include <sys/poll.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -193,6 +194,21 @@ TEST_P(SyscallsTest, QuotactlFdNeverUsesTheRing) {
   EXPECT_THAT(told, Eq(right));
 }
 
+// The kernel may be older than statmount(2) or its options: what it says to the
+// blocking call is right.
+// NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
+TEST_P(SyscallsTest, StatmountMntOptsNeverUsesTheRing) {
+  absl::StatusOr<struct statx> root =
+      sys::statx(DirFd::kCwd, "/", 0, STATX_MNT_ID_UNIQUE);
+  ASSERT_THAT(root, IsOk());
+  auto told = Run(syscalls::statmount_mnt_opts(root->stx_mnt_id), false);
+  absl::StatusOr<std::string> right = sys::statmount_mnt_opts(root->stx_mnt_id);
+  EXPECT_THAT(ErrnoOf(told.status()), Eq(ErrnoOf(right.status())));
+  if (right.ok()) {
+    EXPECT_THAT(told, IsOkAndHolds(Eq(*right)));
+  }
+}
+
 // NOLINTNEXTLINE(misc-override-with-different-visibility): in the macro.
 TEST_P(SyscallsTest, ReadlinkatNeverUsesTheRing) {
   constexpr std::string_view kTarget = "to";
@@ -344,6 +360,8 @@ TEST_P(SyscallsTest, EachGivesTheErrno) {
                               closed, QCMD(Q_GETFMT, USRQUOTA), 0, {}),
                           false)),
               Eq(EBADF));
+  EXPECT_THAT(ErrnoOf(Run(syscalls::statmount_mnt_opts(0), false).status()),
+              Eq(ErrnoOf(sys::statmount_mnt_opts(0).status())));
   EXPECT_THAT(
       ErrnoOf(
           Run(syscalls::readlinkat(dir_, "file", &byte, 1), false).status()),
