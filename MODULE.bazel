@@ -16,7 +16,7 @@ bazel_dep(name = "sqlite3", version = "3.53.4", repo_name = "sqlite")
 # to write this override too: Bazel reads only the root module's.
 git_override(
     module_name = "bedrock",
-    commit = "72b71b6eb8ef79fb5131b71e5ff27a1c82a6c5e3",
+    commit = "2d3aa0bf27a22ddf3ecc1db564962c9c2d63f1ee",
     remote = "https://github.com/eatnumber1/bedrock.git",
 )
 
