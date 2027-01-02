@@ -1321,9 +1321,23 @@ proof(
             (
                 "file_of_a_new_name_forgotten",
                 "!ok || kernel.AllSynced()",
-                "bool data_only) {",
-                "bool data_only) { if (directory_too_) { directory_too_ " +
-                "= false; co_return absl::OkStatus(); }",
+                "SyncToEnd(bool data_only) {",
+                "SyncToEnd(bool data_only) { if (directory_too_) { " +
+                "directory_too_ = false; co_return absl::OkStatus(); }",
+            ),
+            (
+                "begins_though_cancelled",
+                "!cancelled || failed || " +
+                "bedrock::StatusToErrno(*result) == ECANCELED",
+                "co_await IsCancelled()",
+                "false",
+            ),
+            (
+                "cancelled_between_the_two",
+                "DurableSyncProof::HasFailed(sync) == " +
+                "(failed || kernel.has_failed())",
+                "Shielded(SyncToEnd(data_only))",
+                "SyncToEnd(data_only)",
             ),
         ]
     ],
