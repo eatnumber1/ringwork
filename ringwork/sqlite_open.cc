@@ -275,12 +275,12 @@ absl::Status TakeStandardStreams() {
 
 absl::Status SyncDirectoryOf(std::string_view path) {
   std::string_view directory = path.substr(0, path.rfind('/') + 1);
+  if (directory.empty()) directory = ".";
   absl::StatusOr<bedrock::FileDescriptor> fd =
       bedrock::syscalls::open(directory, O_RDONLY | O_DIRECTORY);
   if (!fd.ok()) {
-    // SQLite's own goes on too.
     bedrock::LogIfFailed(fd, "the name of a new journal is not synced");
-    return absl::OkStatus();
+    return bedrock::OkIfErrno(fd.status(), EACCES);
   }
   // Some file systems can't sync a directory.
   return bedrock::OkIfErrno(bedrock::syscalls::fsync(*fd), EINVAL);
