@@ -86,7 +86,6 @@ ringwork/syscalls_test.cc|Run|bugprone-unchecked-optional-access|1
 ringwork/syscalls_test.cc|SetUp|cppcoreguidelines-avoid-magic-numbers|2
 ringwork/syscalls_test.cc|TEST_P|const_local_value|1
 ringwork/syscalls_test.cc|TEST_P|cppcoreguidelines-avoid-magic-numbers|5
-ringwork/syscalls_test.cc|TEST_P|misc-include-cleaner|1
 ringwork/syscalls_test.cc|TEST_P|misc-override-with-different-visibility|9
 ringwork/testonly/choices_test.cc|TEST|cppcoreguidelines-avoid-magic-numbers|1
 ringwork/testonly/fake_io.h|cancelled|function_names|1
