@@ -24,7 +24,7 @@ hold, and this does:
   Mergify's API to queue the pull request, and Mergify's merge queue submits it
   ([README.md](/README.md#submitting-a-change)).
 - Tests before landing: the queue submits a pull request only if its checks
-  `//:presubmit` and `//:own_mistakes` pass on top of `main`.
+  `//:presubmit` and `//:redundant_tests` pass on top of `main`.
 
 ## What protects the product
 

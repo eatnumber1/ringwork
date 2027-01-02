@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # The check `//:redundant_tests`: whether each new unit test catches a mistake of
 # its own (bedrock's redundant_tests, under its old label until the pin has the
-# new one). Mergify's queue asks for it beside `//:presubmit` (.mergify.yml),
-# still under its old name, `//:own_mistakes`, which the second job reports.
+# new one). Mergify's queue asks for it beside `//:presubmit` (.mergify.yml).
+# The second job reports its old name, `//:own_mistakes`, too.
 #
 # It runs on a runner of GitHub's, as one run can take more than the hour after
 # which BuildBuddy ends a run. The builds and tests are on BuildBuddy's
@@ -55,8 +55,7 @@ jobs:
       # It plants the mistakes in this checkout.
       - run: bazel run @bedrock//tools/own_mistakes -- --base=origin/main
 
-  # What .mergify.yml still asks for. Both names report until the queue asks for
-  # the new one, as the queue cannot ask for either of two.
+  # The name from before, until no pull request is queued by it.
   own_mistakes:
     name: //:own_mistakes
     needs: redundant_tests
