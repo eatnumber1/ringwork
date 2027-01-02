@@ -128,6 +128,8 @@ class Operation {
     // Whether the ring has its entry.
     bool given = false;
     bool cancelled = false;
+    // Whether the ring has its answer, and is still to finish it.
+    bool answered = false;
   };
   InRing in_ring;
 
